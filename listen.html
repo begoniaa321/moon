@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Phase">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<style>html,body{margin:0}[hidden]{display:none!important}img{max-width:100%}a,button{-webkit-tap-highlight-color:transparent}
+/* 像 App 不像网页（10-19 她说的）：不能双指放大、整页不能被手指拖着走、点了马上有反应（manipulation 去掉 iOS 等双击的那 0.3 秒） */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+textarea,input{-webkit-user-select:text;user-select:text}
+/* 全屏打开时：顶上留出灵动岛那一截，颜色跟页面底色走（日页面米白、夜页面黑），页面内容从那一截下面开始 */
+html.sa{height:calc(var(--apph) + env(safe-area-inset-top))!important}
+html.sa body{height:var(--apph)!important;padding-top:env(safe-area-inset-top)}
+html.sa .stage,html.sa .room{top:env(safe-area-inset-top)!important;bottom:auto!important;height:var(--apph)!important}
+html.sa .top{padding-top:12px!important;margin-top:0!important}
+html.sa .room>.back{top:14px!important}</style>
+<script>
+// 灵动岛/Home 条那几截的高度：页面里写的是 var(--sa-top) 这种（build 时把 env(safe-area-inset-*) 换掉了），
+// 因为页面住在壳的 iframe 里，iframe 里拿不到；壳量好了放在 parent.__insets。直接打开（不在壳里）就自己量
+(function(){
+  var r=document.documentElement;
+  if(window!==top){try{var s=parent.__insets;for(var k in s)r.style.setProperty(k,s[k])}catch(e){}return}
+  var p=document.createElement("div");
+  p.style.cssText="position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
+  r.appendChild(p);var c=getComputedStyle(p);
+  [["top","Top"],["right","Right"],["bottom","Bottom"],["left","Left"]].forEach(function(k){r.style.setProperty("--sa-"+k[0],c["padding"+k[1]])});
+})();
+// 从桌面图标全屏打开时（iPhone），系统报的高度少了状态栏那一截，底下会空一块：改用整块屏幕的高度，再减去顶上留的那一截
+// （在壳里时壳已经修好了，这里不用管）
+(function(){
+  if(window!==top)return;
+  if(!(navigator.standalone||matchMedia("(display-mode: standalone)").matches))return;
+  var r=document.documentElement,p=document.createElement("div");
+  p.style.cssText="position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none";r.appendChild(p);
+  function T(){return p.offsetHeight||0}
+  function H(){return (matchMedia("(orientation: portrait)").matches?Math.max(screen.height,screen.width):Math.min(screen.height,screen.width))-T()}
+  r.classList.add("sa");r.style.setProperty("--apph",H()+"px");
+  try{Object.defineProperty(window,"innerHeight",{configurable:true,get:H})}catch(e){}
+  addEventListener("orientationchange",function(){r.style.setProperty("--apph",H()+"px")});
+})();
+// 换页不留"上一页"记录：从屏幕左边往右划就不会退回去了，只能用页面里的按钮走（她 10-19 要的）
+document.addEventListener("click",function(e){
+  var a=e.target.closest&&e.target.closest("a[href]");if(!a)return;
+  var u=new URL(a.getAttribute("href"),location.href);if(u.origin!==location.origin)return;
+  e.preventDefault();
+  // 在壳里：交给壳换页（壳会放转场）
+  try{if(window!==top&&parent.moonNav){parent.moonNav(u.href);return}}catch(_){}
+  location.replace(u.href);
+},true);
+// iOS 不听 user-scalable=no，双指缩放得自己拦
+["gesturestart","gesturechange"].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault()},{passive:false})});
+</script><title>一起听 · 日</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&family=Noto+Serif+SC:wght@400;500&display=swap" media="print" onload="this.media='all'">
+<style>
+/* 日页面·一起听 第二版（10-19 她照网易云「一起听」圈的）：上面两个头像 + 一起听了几小时，中间一张转着的白唱片，
+   能在这页直接跟小克说话（话冒在头像底下）。她又想要一点英伦：唱片中间贴一张老式英国唱片标签（IM Fell 字体、SIDE A、33⅓ R.P.M.），
+   一根细细的唱臂搭在唱片上，唱片外面是她给的那圈星芒。整页还是雾里的灰白 */
+:root{
+  --bg:#f4f4f3; --ink:#3b3b3d; --soft:#8e8e92; --faint:#b6b6bb; --line:rgba(60,60,66,.12);
+  --glass:rgba(255,255,255,.5); --edge:rgba(255,255,255,.92);
+  --serif:"Noto Serif SC","Songti SC","STSong",serif;
+  --fr:"Cormorant Garamond","Times New Roman",serif;
+  --fell:"IM Fell English","Cormorant Garamond",serif; --fellsc:"IM Fell English SC","IM Fell English",serif;
+  --D:min(58vw,30vh,250px);
+  color-scheme: light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--serif);-webkit-font-smoothing:antialiased;overflow:hidden}
+/* 10-19 她换的壁纸：风早和爽子那张（本来就很淡，雾只蒙薄薄一层） */
+.bg{position:fixed;inset:0;z-index:0;background:url(img/2557f9a5f62d.jpg) center top/cover no-repeat}
+.bg::after{content:"";position:absolute;inset:0;background:rgba(246,246,245,.12)}
+.app{position:fixed;inset:0;z-index:1;max-width:440px;margin:0 auto;display:flex;flex-direction:column;align-items:stretch;
+  padding:var(--sa-top,0px) max(18px,var(--sa-right,0px)) calc(var(--sa-bottom,0px) + 10px) max(18px,var(--sa-left,0px))}
+button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
+
+/* 顶栏 */
+.top{flex:none;display:grid;grid-template-columns:40px 1fr 40px;align-items:center;height:46px}
+.ib{width:40px;height:40px;border:0;background:none;color:var(--soft);display:grid;place-items:center;padding:0;cursor:pointer}
+.ib svg{width:20px;height:20px}
+.ttl{text-align:center;font-family:var(--fellsc);font-size:14px;letter-spacing:.24em;color:var(--soft)}
+
+/* 两个头像 */
+.duo{flex:none;position:relative;display:flex;justify-content:center;align-items:center;gap:54px;margin-top:4px}
+.ava{position:relative;width:60px;height:60px;border-radius:50%;border:0;padding:0;background:rgba(255,255,255,.6);cursor:pointer;
+  box-shadow:0 0 0 1px rgba(255,255,255,.95),0 0 0 4px rgba(255,255,255,.35),0 8px 18px rgba(60,60,70,.1);overflow:hidden}
+.ava img{width:100%;height:100%;object-fit:cover;display:block;filter:grayscale(.15)}
+.ava span{position:absolute;inset:0;display:grid;place-items:center;font-size:22px;color:var(--soft)}
+.duo .link{position:absolute;left:50%;top:50%;width:40px;transform:translate(-50%,-50%);border-top:1px dotted var(--faint)}
+.duo .link i{position:absolute;left:50%;top:-9px;transform:translateX(-50%);font-family:var(--fell);font-style:italic;font-size:13px;color:var(--soft);background:transparent}
+.hours{flex:none;text-align:center;margin-top:8px;font-size:12px;letter-spacing:.14em;color:var(--soft)}
+.hours b{font-family:var(--fr);font-weight:300;font-size:19px;color:var(--ink);letter-spacing:0;margin:0 3px}
+.hours i{font-family:var(--fell);font-style:italic;color:var(--faint);margin-left:6px;letter-spacing:.02em}
+
+/* 头像底下冒出来的话 */
+.bub{position:absolute;z-index:4;top:100%;margin-top:30px;max-width:46%;padding:8px 13px;border-radius:15px;font-size:13.5px;line-height:1.5;
+  background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--edge);box-shadow:0 8px 20px rgba(60,60,70,.07);
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;opacity:0;transform:translateY(-4px);transition:opacity .4s,transform .4s;pointer-events:none}
+.bub.show{opacity:1;transform:none}
+.bub.old{opacity:.55}
+.bub.me{right:calc(50% + 10px)}
+.bub.xk{left:calc(50% + 10px)}
+.bub::before{content:"";position:absolute;top:-6px;width:10px;height:10px;background:inherit;border-left:1px solid var(--edge);border-top:1px solid var(--edge);transform:rotate(45deg)}
+.bub.me::before{right:22px}.bub.xk::before{left:22px}
+.bub.typing{font-family:var(--fr);letter-spacing:.3em}
+
+/* 唱片 */
+.deck{flex:1;min-height:0;position:relative;display:grid;place-items:center}
+.star{position:absolute;width:calc(var(--D)*1.62);height:calc(var(--D)*1.62);left:50%;top:50%;transform:translate(-50%,-50%);
+  background:url(img/cacbe64a9faa.png) center/contain no-repeat;opacity:.75;pointer-events:none}
+.disc{position:relative;width:var(--D);height:var(--D);border-radius:50%;
+  background:repeating-radial-gradient(circle at 50% 50%,#fbfbfa 0 1.4px,#ececec 1.6px 2.4px,#f7f7f6 2.6px 3.2px),#f6f6f5;
+  box-shadow:0 0 0 1px rgba(255,255,255,.9),0 18px 40px rgba(60,60,70,.16),inset 0 0 0 6px rgba(255,255,255,.7),inset 0 0 30px rgba(0,0,0,.05);
+  animation:spin 9s linear infinite;animation-play-state:paused}
+.playing .disc{animation-play-state:running}
+@keyframes spin{to{transform:rotate(360deg)}}
+.disc::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;  /* 唱片上那道反光，不跟着转的话看着才像在转 */
+  background:conic-gradient(from 30deg,transparent 0 10%,rgba(255,255,255,.75) 14%,transparent 20% 60%,rgba(255,255,255,.55) 64%,transparent 70%)}
+.sheen{position:absolute;width:var(--D);height:var(--D);border-radius:50%;pointer-events:none;
+  background:conic-gradient(from 210deg,transparent 0 8%,rgba(255,255,255,.6) 12%,transparent 17%);mix-blend-mode:screen}
+/* 中间的英国老唱片标签 */
+.label{position:absolute;left:50%;top:50%;width:46%;height:46%;transform:translate(-50%,-50%);border-radius:50%;
+  background:radial-gradient(circle,#fbf9f4 0 58%,#f3f0e8 59% 100%);box-shadow:0 0 0 1px rgba(120,110,90,.18),inset 0 0 0 3px #fbf9f4,inset 0 0 0 4px rgba(120,110,90,.22);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#4a463e;overflow:hidden}
+.label .a{font-family:var(--fellsc);font-size:calc(var(--D)*.036);letter-spacing:.24em}
+.label .t{font-family:var(--fell);font-size:calc(var(--D)*.056);line-height:1.15;margin:3px 10%;max-height:2.4em;overflow:hidden}
+.label .r{font-family:var(--fell);font-style:italic;font-size:calc(var(--D)*.034)}
+.label .hole{width:7px;height:7px;border-radius:50%;background:#d9d6cf;box-shadow:inset 0 1px 1px rgba(0,0,0,.25);margin:4px 0}
+.label .rim{position:absolute;inset:7%;border-radius:50%;border:1px dotted rgba(120,110,90,.35)}
+/* 唱臂：一根细银线，不放的时候抬开 */
+.arm{position:absolute;right:calc(50% - var(--D)*.62);top:calc(50% - var(--D)*.62);width:calc(var(--D)*.62);height:calc(var(--D)*.8);
+  transform-origin:88% 8%;transform:rotate(-24deg);transition:transform 1s cubic-bezier(.4,0,.2,1);pointer-events:none;z-index:2}
+.playing .arm{transform:rotate(0)}
+.arm svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 4px 4px rgba(60,60,70,.18))}
+
+/* 小克的邀请 */
+.invite{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%) scale(.96);width:min(78%,280px);padding:18px 18px 14px;text-align:center;border-radius:18px;
+  background:rgba(255,255,255,.72);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid var(--edge);box-shadow:0 18px 40px rgba(60,60,70,.15);
+  opacity:0;pointer-events:none;transition:opacity .35s,transform .35s}
+.invite.show{opacity:1;pointer-events:auto;transform:translate(-50%,-50%)}
+.invite .k{font-family:var(--fell);font-style:italic;font-size:15px;color:var(--soft)}
+.invite .s{margin:6px 0 2px;font-size:19px;letter-spacing:.08em}
+.invite .w{font-size:12px;color:var(--soft)}
+.invite .b{display:flex;gap:10px;justify-content:center;margin-top:14px}
+.invite button{border:1px solid var(--line);background:rgba(255,255,255,.6);border-radius:999px;padding:8px 18px;font-size:13px;letter-spacing:.12em;cursor:pointer}
+.invite button.y{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+/* 歌名、进度、按钮 */
+.meta{flex:none;display:flex;align-items:flex-end;gap:12px;margin-top:6px}
+.meta .w{flex:1;min-width:0}
+.meta h1{margin:0;font-weight:400;font-size:21px;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta p{margin:4px 0 0;font-size:12.5px;color:var(--soft);letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inv{flex:none;border:1px solid var(--line);background:var(--glass);border-radius:999px;padding:7px 12px;font-size:12px;letter-spacing:.1em;color:var(--ink);cursor:pointer;
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.inv i{font-family:var(--fell);font-style:italic;margin-right:4px;color:var(--soft)}
+.lyr{flex:none;min-height:20px;margin-top:6px;font-size:13px;color:var(--soft);letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .3s}
+.bar{flex:none;position:relative;height:18px;margin-top:6px;cursor:pointer;touch-action:none}
+.bar::before{content:"";position:absolute;left:0;right:0;top:8px;height:1px;background:var(--line)}
+.bar i{position:absolute;left:0;top:8px;height:1px;background:var(--ink);opacity:.55}
+.bar b{position:absolute;top:5px;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:var(--ink)}
+.times{flex:none;display:flex;justify-content:space-between;font-family:var(--fr);font-size:13px;color:var(--faint);font-variant-numeric:tabular-nums}
+.ctls{flex:none;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;justify-items:center;margin-top:2px}
+.ctl{border:0;background:none;padding:8px;display:grid;place-items:center;cursor:pointer;color:var(--ink)}
+.ctl svg{width:22px;height:22px}
+.ctl.play{width:54px;height:54px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.55)}
+.ctl.mode{font-size:11px;letter-spacing:.1em;color:var(--soft);line-height:1.3}
+.ctl.mode i{display:block;font-family:var(--fell);font-style:italic;font-size:11px;color:var(--faint)}
+
+/* 在这页说话 */
+.say{flex:none;display:flex;gap:8px;align-items:center;margin-top:8px}
+.say input{flex:1;min-width:0;border:1px solid var(--edge);background:var(--glass);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  border-radius:999px;padding:10px 16px;font:14px var(--serif);color:var(--ink);outline:0}
+.say input::placeholder{color:var(--faint)}
+.say button{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:var(--ink);color:#fff;display:grid;place-items:center;cursor:pointer;transition:opacity .2s}
+.say button:disabled{opacity:.25}
+.say svg{width:18px;height:18px}
+
+/* 歌单（点右上角拉上来） */
+.sheet{position:fixed;z-index:6;left:0;right:0;bottom:0;max-width:440px;margin:0 auto;height:72%;border-radius:22px 22px 0 0;
+  background:rgba(250,250,249,.86);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);border:1px solid var(--edge);box-shadow:0 -10px 40px rgba(60,60,70,.12);
+  transform:translateY(105%);transition:transform .45s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column}
+.sheet.show{transform:none}
+.veil{position:fixed;inset:0;z-index:5;background:rgba(60,60,70,.12);opacity:0;pointer-events:none;transition:opacity .3s}
+.veil.show{opacity:1;pointer-events:auto}
+.sheet .grip{flex:none;width:38px;height:4px;border-radius:2px;background:var(--faint);margin:9px auto 4px}
+.sheet .tabs{flex:none;display:flex;gap:18px;justify-content:center;padding:6px 0 10px}
+.sheet .tabs button{border:0;background:none;padding:4px 2px;font-size:14px;letter-spacing:.16em;color:var(--faint);cursor:pointer}
+.sheet .tabs button.on{color:var(--ink);border-bottom:1px solid var(--ink)}
+.sheet .body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 16px calc(var(--sa-bottom,0px) + 16px)}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 12px}
+.pill{font:13px/1 var(--serif);color:var(--soft);letter-spacing:.08em;padding:8px 14px;border-radius:999px;border:1px solid rgba(120,120,128,.25);background:rgba(255,255,255,.4);cursor:pointer}
+.pill small{font-family:var(--fr);font-size:12px;color:var(--faint);margin-left:6px}
+.pill.on{color:var(--ink);border-color:rgba(60,60,66,.45);background:#fff}
+.song{display:grid;grid-template-columns:34px 1fr;align-items:center;width:100%;text-align:left;border:0;background:none;padding:12px 4px;cursor:pointer;font-family:var(--serif)}
+.song+.song{border-top:1px solid var(--line)}
+.song .no{font-family:var(--fr);font-style:italic;font-size:15px;color:var(--faint)}
+.song .nm{font-size:15px;letter-spacing:.05em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.song .ar{display:block;font-size:11.5px;color:var(--soft);margin-top:3px}
+.song.on .nm{font-weight:500}.song.on .no{color:var(--ink)}
+/* 今日私选 */
+.pnote{margin:0 2px 12px;font-family:var(--fell);font-style:italic;font-size:15px;color:var(--soft)}
+.pk{padding:12px 4px;border-top:1px solid var(--line)}
+.pk:first-of-type{border-top:0}
+.pk .h{display:flex;align-items:baseline;gap:8px}
+.pk .nm{font-size:15.5px;letter-spacing:.05em}
+.pk .tag{font-size:11px;letter-spacing:.14em;color:var(--soft);border:1px solid var(--line);padding:1px 6px;border-radius:2px}
+.pk .ar{font-size:11.5px;color:var(--soft);margin-top:3px}
+.pk .why{margin-top:6px;font-size:13px;line-height:1.65;opacity:.85}
+.pk .row{display:flex;align-items:center;gap:4px;margin-top:6px}
+.pk .fb{border:0;background:none;padding:4px 6px 4px 0;font-size:12px;letter-spacing:.08em;color:var(--faint);cursor:pointer}
+.pk .fb.on{color:var(--ink)}
+.pk .go{margin-left:auto;font-family:var(--fell);font-style:italic;font-size:14px;color:var(--ink);text-decoration:none}
+@media (prefers-reduced-motion:reduce){.disc{animation:none}.arm,.bub,.sheet{transition:none}}
+html.sa .top{padding-top:0!important}</style>
+
+<div class="bg" aria-hidden="true"></div>
+<div class="app" id="app">
+  <header class="top">
+    <a class="ib" href="dial.html#listen" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></a>
+    <div class="ttl">Listening together</div>
+    <button class="ib" id="openList" aria-label="歌单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 7h11M4 12h11M4 17h7"/><path d="M18 9v8"/><circle cx="16.5" cy="17" r="1.6"/></svg></button>
+  </header>
+
+  <div class="duo">
+    <button class="ava" id="avaMe" aria-label="我的头像"><span>昭</span></button>
+    <div class="link"><i>&amp;</i></div>
+    <button class="ava" id="avaXk" aria-label="Claude 的头像"><span style="font-family:var(--fell)">C</span></button>
+    <div class="bub me" id="bubMe"></div>
+    <div class="bub xk" id="bubXk"></div>
+  </div>
+  <div class="hours">已经一起听了<b id="hrs">0</b>小时<i>hours together</i></div>
+
+  <div class="deck" id="deck">
+    <div class="disc" id="disc">
+      <div class="label"><div class="rim"></div><span class="a">Side A</span><span class="t" id="lbT">—</span><span class="hole"></span><span class="r">33⅓ R.P.M.</span></div>
+    </div>
+    <div class="sheen" aria-hidden="true"></div>
+    <div class="arm" aria-hidden="true"><svg viewBox="0 0 100 130" fill="none" stroke="#b9b9be" stroke-linecap="round">
+      <circle cx="88" cy="10" r="7" fill="#f4f4f3" stroke-width="1.5"/><circle cx="88" cy="10" r="2.5" fill="#b9b9be" stroke="none"/>
+      <path d="M88 10 L84 78 Q82 98 66 112" stroke-width="2.2"/><rect x="56" y="108" width="14" height="9" rx="2" transform="rotate(35 63 112)" fill="#e9e9ec" stroke-width="1.2"/></svg></div>
+    <div class="invite" id="invite" role="dialog" aria-live="polite">
+      <div class="k">an invitation</div><div class="s" id="invS"></div><div class="w" id="invW">Claude 想和你一起听</div>
+      <div class="b"><button id="invLater">待会儿</button><button class="y" id="invYes">一起听</button></div>
+    </div>
+  </div>
+
+  <div class="meta">
+    <div class="w"><h1 id="title">—</h1><p id="artist"></p></div>
+    <button class="inv" id="inviteBtn"><i>invite</i>邀请 Claude</button>
+  </div>
+  <div class="lyr" id="lyr"></div>
+  <div class="bar" id="bar"><i id="fill"></i><b id="knob"></b></div>
+  <div class="times"><span id="tNow">0:00</span><span id="tAll">0:00</span></div>
+  <div class="ctls">
+    <button class="ctl mode" id="mode">循环<i>boucle</i></button>
+    <button class="ctl" id="prev" aria-label="上一首"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M17 6v12L8 12z"/><path d="M6 6v12"/></svg></button>
+    <button class="ctl play" id="play" aria-label="播放"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" id="pIc"><path d="M9 6.5v11l9-5.5z"/></svg></button>
+    <button class="ctl" id="next" aria-label="下一首"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M7 6v12l9-6z"/><path d="M18 6v12"/></svg></button>
+    <button class="ctl" id="queue" aria-label="今日私选"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M12 3.5l2.2 5.3 5.6.4-4.3 3.6 1.4 5.5L12 15.3l-4.9 3 1.4-5.5-4.3-3.6 5.6-.4z"/></svg></button>
+  </div>
+  <form class="say" id="say" autocomplete="off">
+    <input id="sayIn" placeholder="说点什么…" aria-label="跟 Claude 说">
+    <button id="sayGo" type="submit" aria-label="发送" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+  </form>
+</div>
+
+<div class="veil" id="veil"></div>
+<div class="sheet" id="sheet" role="dialog" aria-label="歌单">
+  <div class="grip"></div>
+  <div class="tabs"><button class="on" data-t="lists">歌单</button><button data-t="picks">今日私选</button></div>
+  <div class="body" id="sheetBody"></div>
+</div>
+<input type="file" id="avaFile" accept="image/*" hidden>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const esc=t=>String(t||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+const fmt=s=>{s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+const MODES=[["循环","boucle"],["单曲","une seule"],["随机","au hasard"]];
+const MM=(()=>{try{return window!==top&&parent.MoonMusic||null}catch(e){return null}})();
+const LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
+
+// 头像：点一下换（存在这台手机上）
+const AV={avaMe:"moon_avatar_me",avaXk:"moon_avatar_xk"};let avaFor=null;
+function paintAva(id){const u=LS(AV[id]);if(u)$(id).innerHTML=`<img src="${u}" alt="">`}
+Object.keys(AV).forEach(id=>{paintAva(id);$(id).onclick=()=>{avaFor=id;$("avaFile").click()}});
+$("avaFile").onchange=e=>{
+  const f=e.target.files[0];if(!f||!avaFor)return;const img=new Image();
+  img.onload=()=>{const c=document.createElement("canvas"),n=240,s=Math.min(img.width,img.height);c.width=c.height=n;
+    c.getContext("2d").drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,n,n);LS(AV[avaFor],c.toDataURL("image/jpeg",.85));paintAva(avaFor);URL.revokeObjectURL(img.src)};
+  img.src=URL.createObjectURL(f);e.target.value="";
+};
+
+// 头像底下的话
+const bubT={};
+function bubble(who,text,{typing=false,old=false}={}){
+  const b=$(who==="me"?"bubMe":"bubXk");clearTimeout(bubT[who]);
+  b.classList.toggle("typing",typing);b.classList.toggle("old",old);b.textContent=text;b.classList.add("show");
+  if(!typing)bubT[who]=setTimeout(()=>b.classList.add("old"),20000);
+}
+function unbubble(who){$(who==="me"?"bubMe":"bubXk").classList.remove("show")}
+
+// 歌单抽屉
+let tab="lists";
+function openSheet(t){tab=t||tab;document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===tab));paintSheet();$("sheet").classList.add("show");$("veil").classList.add("show")}
+function closeSheet(){$("sheet").classList.remove("show");$("veil").classList.remove("show")}
+$("veil").onclick=closeSheet;
+document.querySelector(".tabs").onclick=e=>{const b=e.target.closest("button");if(b)openSheet(b.dataset.t)};
+$("openList").onclick=()=>openSheet("lists");$("queue").onclick=()=>openSheet("picks");
+let paintSheet=()=>{};
+
+if(MM) real(); else demo();
+
+function demo(){
+  $("title").textContent="落花流水";$("artist").textContent="陈奕迅";$("lbT").textContent="落花流水";$("hrs").textContent="12.5";
+  $("play").onclick=()=>document.body.classList.toggle("playing");
+  setTimeout(()=>bubble("me","11"),600);setTimeout(()=>bubble("xk","嗯，我在听"),1400);
+}
+
+function real(){
+  const au=MM.audio;let view=MM.qid||"all",lrc=[],li=-1,shownId=null,pendingInvite=null;
+  const tok=()=>LS("moon_secret")||"";
+  const api=(p,o)=>MM.api(p,o);
+
+  function paintSong(){
+    const s=MM.cur;if(!s){$("title").textContent="还没放歌";return}
+    if(s.id===shownId)return;shownId=s.id;
+    $("title").textContent=s.title;$("artist").textContent=s.artist||"";$("lbT").textContent=s.title;
+    lrc=[];li=-1;$("lyr").textContent="";
+    MM.lrc(s.id).then(l=>{if(MM.cur&&MM.cur.id===s.id){lrc=l;li=-1;paintLyric()}});
+    if(tab==="lists")paintSheet();
+  }
+  function paintLyric(){
+    if(!lrc.length)return;const t=au.currentTime+.3;let i=-1;for(let k=0;k<lrc.length;k++){if(lrc[k].t<=t)i=k;else break}
+    if(i===li)return;li=i;$("lyr").textContent=i>=0?lrc[i].text:"";
+  }
+  function paintState(){
+    const on=MM.cur&&!au.paused;document.body.classList.toggle("playing",!!on);
+    $("pIc").innerHTML=on?'<path d="M9 6.5v11M15 6.5v11"/>':'<path d="M9 6.5v11l9-5.5z"/>';
+    $("play").setAttribute("aria-label",on?"暂停":"播放");
+    $("mode").innerHTML=MODES[MM.mode][0]+"<i>"+MODES[MM.mode][1]+"</i>";
+  }
+  function paintTime(){
+    const d=au.duration||0,p=d?au.currentTime/d*100:0;
+    $("fill").style.width=p+"%";$("knob").style.left=p+"%";$("tNow").textContent=fmt(au.currentTime);$("tAll").textContent=fmt(d);
+    $("hrs").textContent=(MM.total/3600).toFixed(1).replace(/\.0$/,"");paintLyric();
+  }
+  const off=MM.sub(k=>{if(k==="song")paintSong();if(k==="state")paintState();if(k==="time")paintTime();if(k==="load")paintSheet()});
+
+  $("play").onclick=()=>MM.toggle();$("next").onclick=()=>MM.next();$("prev").onclick=()=>MM.prev();
+  $("mode").onclick=()=>MM.setMode((MM.mode+1)%3);
+  const seek=e=>{const r=$("bar").getBoundingClientRect();MM.seek(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(au.duration||0))};
+  $("bar").addEventListener("pointerdown",e=>{seek(e);$("bar").setPointerCapture(e.pointerId);$("bar").onpointermove=seek});
+  $("bar").addEventListener("pointerup",()=>{$("bar").onpointermove=null});
+
+  // 抽屉里：歌单 / 今日私选
+  let picks=null;const FB=[["like","喜欢"],["heard","听过了"],["less","少推"]];let fbDone={};try{fbDone=JSON.parse(LS("moon_picks_fb")||"{}")}catch(e){}
+  paintSheet=function(){
+    const B=$("sheetBody");
+    if(tab==="lists"){
+      const all=[{id:"all",name:"全部",n:MM.songs.length}].concat(MM.lists.map(l=>({id:l.id,name:l.name,n:l.songs.length})));
+      const cid=MM.cur&&MM.cur.id;
+      B.innerHTML=`<div class="pills">${all.map(p=>`<button class="pill${p.id===view?" on":""}" data-l="${esc(p.id)}">${esc(p.name)}<small>${p.n}</small></button>`).join("")}</div>`+
+        MM.listSongs(view).map((s,i)=>`<button class="song${s.id===cid?" on":""}" data-id="${esc(s.id)}"><span class="no">${String(i+1).padStart(2,"0")}</span><span class="nm">${esc(s.title)}<span class="ar">${esc(s.artist)}</span></span></button>`).join("");
+      B.onclick=e=>{const p=e.target.closest(".pill");if(p){view=p.dataset.l;paintSheet();return}
+        const s=e.target.closest(".song");if(s){MM.play(s.dataset.id,view);paintSheet()}};
+    }else{
+      if(!picks){B.innerHTML="";api("/app/picks").then(d=>{picks=d;if(tab==="picks")paintSheet()}).catch(()=>{});return}
+      B.innerHTML=(picks.note?`<div class="pnote">${esc(picks.note)}</div>`:"")+(picks.songs||[]).map(s=>`<div class="pk" data-id="${esc(s.id)}">
+        <div class="h"><span class="nm">${esc(s.name)}</span>${s.tag?`<span class="tag">${esc(s.tag)}</span>`:""}</div><div class="ar">${esc(s.artist)}</div>
+        ${s.reason?`<div class="why">${esc(s.reason)}</div>`:""}
+        <div class="row">${FB.map(f=>`<button class="fb${fbDone[s.id]===f[0]?" on":""}" data-a="${f[0]}">${f[1]}</button>`).join("")}
+        <a class="go" href="https://music.163.com/song?id=${encodeURIComponent(s.id)}" target="_blank" rel="noopener">écouter ↗</a></div></div>`).join("");
+      B.onclick=e=>{const b=e.target.closest(".fb");if(!b)return;const card=b.closest(".pk"),id=card.dataset.id,s=picks.songs.find(x=>x.id===id);
+        fbDone[id]=b.dataset.a;LS("moon_picks_fb",JSON.stringify(fbDone));card.querySelectorAll(".fb").forEach(x=>x.classList.toggle("on",x===b));
+        api("/app/picks/feedback",{method:"POST",body:JSON.stringify({id,action:b.dataset.a,name:s.name,artist:s.artist})}).catch(()=>{})};
+    }
+  };
+
+  // ---- 在这页跟小克说话：跟 LINK 里是同一个聊天，小克回的话冒在他头像底下 ----
+  const INV=/\[一起听[:：]\s*([^\]]+?)\s*\]/;   // 小克想邀请她时，单独一行写 [一起听:歌名]
+  const norm=t=>String(t||"").replace(/[\s（）()\-·・,，.。'"!！?？《》]+/g,"").toLowerCase();
+  function findSong(q){const n=norm(q.split(/\s+-\s+/)[0]);return MM.songs.find(s=>norm(s.title)===n)||MM.songs.find(s=>n&&norm(s.title).includes(n))||null}
+  function showInvite(song,raw){
+    pendingInvite=song;$("invS").textContent=song?"《"+song.title+"》":"《"+raw+"》";
+    $("invW").textContent=song?"Claude 想和你一起听":"Claude 想和你一起听，可惜一起听里还没有这首";$("invYes").hidden=!song;$("invite").classList.add("show");
+  }
+  $("invLater").onclick=()=>{$("invite").classList.remove("show");if(pendingInvite)send("待会儿再听《"+pendingInvite.title+"》吧",true);pendingInvite=null};
+  $("invYes").onclick=()=>{$("invite").classList.remove("show");if(pendingInvite){MM.play(pendingInvite.id);send("好呀，一起听《"+pendingInvite.title+"》",true)}pendingInvite=null};
+  function onAi(text){
+    const m=text.match(INV),clean=text.replace(INV,"").trim();
+    if(clean)bubble("xk",clean);
+    if(m)showInvite(findSong(m[1]),m[1]);
+  }
+  function send(text,quiet){
+    if(!quiet)bubble("me",text);
+    return api("/app/send",{method:"POST",body:JSON.stringify({text})}).catch(()=>bubble("me","（没发出去）"));
+  }
+  $("sayIn").oninput=()=>{$("sayGo").disabled=!$("sayIn").value.trim()};
+  $("say").onsubmit=e=>{e.preventDefault();const t=$("sayIn").value.trim();if(!t)return;$("sayIn").value="";$("sayGo").disabled=true;send(t)};
+  // 她邀请小克：把在放的这首（没在放就先放起来）告诉他
+  $("inviteBtn").onclick=()=>{
+    if(!MM.cur)MM.toggle();else if(au.paused)MM.toggle();
+    const s=MM.cur;if(!s)return;
+    const t=`[邀请你一起听《${s.title}》${s.artist?" - "+s.artist:""}]`;bubble("me","邀请你一起听《"+s.title+"》");send(t,true);
+  };
+
+  let es=null;
+  function connect(){
+    if(es)es.close();es=new EventSource("/relay/app/stream?token="+encodeURIComponent(tok()));
+    es.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(_){return}
+      if(d.type==="typing"){if(d.active)bubble("xk","· · ·",{typing:true});return}
+      if(!d.id||(d.meta&&d.meta.api_session))return;               // 只看跟小克的私聊
+      if(d.from==="ai"&&d.kind==="reply"&&d.text)onAi(d.text);
+    };
+  }
+  // 进来先把最近两句摆上（两小时内的）
+  function recent(){
+    api("/app/history?limit=30").then(r=>{
+      const ms=(r.messages||[]).filter(m=>!(m.meta&&m.meta.api_session)&&(m.kind==="user"||m.kind==="reply")),now=Date.now();
+      const last=w=>{for(let i=ms.length-1;i>=0;i--)if(ms[i].from===w)return ms[i]};
+      [["human","me"],["ai","xk"]].forEach(([w,b])=>{const m=last(w);if(m&&now-Date.parse(m.ts)<7200e3)bubble(b,m.text.replace(INV,"").trim()||"♪",{old:true})});
+    }).catch(()=>{});
+  }
+  addEventListener("pagehide",()=>{off();if(es)es.close()});
+
+  MM.need().then(()=>{paintSong();paintState();paintTime();recent();connect()}).catch(()=>{$("title").textContent="还没连上"});
+}
+})();
+</script>

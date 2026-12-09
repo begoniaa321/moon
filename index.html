@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Phase"><!-- 10-22 她定英文名 Phase（东京的我 10-20 提的），首字母大写 -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Phase</title>
+<style>
+/* 壳：一直开着不换页。各个房间在里面的 iframe 里换，放歌的 <audio> 住在壳里，所以换页歌不断（mochi / LINK 都是这个道理） */
+html,body{margin:0;height:100%;overflow:hidden;background:#f4f4f3;overscroll-behavior:none;touch-action:manipulation}
+iframe.page{position:fixed;left:0;top:0;width:100%;height:100%;border:0;display:block;background:#f4f4f3}
+/* 新页面加载好之前藏着（10-20 她录屏：从转盘进塔罗先白闪一下——新 iframe 一放上去就是白底） */
+iframe.page.wait{visibility:hidden}
+/* 夜页面的雾（10-20 她说夜页面退出都要"一场雾蒙上来"、塔罗进出场不顺滑）：雾住在壳里，不跟着页面换，
+   所以是：雾从下面涌上来盖住旧页 → 新页在雾后面加载好 → 雾散开露出新页，中间一直在飘，不会停住也不会硬切。样子照塔罗那团雾 */
+/* 10-20 她说雾像"正方形从下往上"不喜欢，要塔罗那种"涌入涌出" → 不再整块往上推：几团雾各自从四周涌进来、变大、盖满，
+   散的时候各自往外飘开、变淡；深色底比雾晚一点出来、早一点退 */
+.fog{position:fixed;inset:0;z-index:8;pointer-events:none;visibility:hidden;overflow:hidden}
+.fog.on{pointer-events:auto;visibility:visible}
+.fog .base{position:absolute;inset:0;background:rgba(18,18,20,.94);opacity:0}
+.fog b{position:absolute;width:90vmax;height:60vmax;opacity:0}
+.fog i{position:absolute;inset:0;border-radius:50%;filter:blur(30px);
+  background:radial-gradient(closest-side,rgba(215,215,222,.7),rgba(130,130,138,.45) 50%,rgba(60,60,66,0));animation:fdrift 14s ease-in-out infinite alternate}
+.fog b:nth-of-type(1){left:-30vmax;top:-10vmax}
+.fog b:nth-of-type(2){right:-35vmax;top:20vh}.fog b:nth-of-type(2) i{animation-duration:18s}
+.fog b:nth-of-type(3){left:-10vmax;bottom:-25vmax}.fog b:nth-of-type(3) i{animation-duration:16s}
+.fog b:nth-of-type(4){right:-30vmax;bottom:-15vmax}.fog b:nth-of-type(4) i{animation-duration:20s}
+.fog b:nth-of-type(5){left:-25vmax;top:30vh;width:70vmax;height:50vmax}.fog b:nth-of-type(5) i{animation-duration:17s}
+@keyframes fdrift{to{transform:translate(12vmax,-4vmax) scale(1.1)}}
+#probe{position:fixed;left:0;top:0;width:1px;height:1px;visibility:hidden;pointer-events:none;
+  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+
+/* 第一次放歌时要 LINK 的 4 位密码换钥匙（只问一次，记在这台手机上） */
+.pin{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;
+  background:rgba(244,244,243,.86);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+  font-family:"Noto Serif SC","Songti SC",serif;color:#3b3b3d;opacity:0;pointer-events:none;transition:opacity .4s}
+.pin.show{opacity:1;pointer-events:auto}
+.pin .t{font-size:15px;letter-spacing:.3em}
+.pin .dots{display:flex;gap:18px}
+.pin .dots i{width:11px;height:11px;border-radius:50%;border:1px solid #8e8e92;transition:background .2s}
+.pin .dots i.on{background:#3b3b3d;border-color:#3b3b3d}
+.pin input{position:absolute;opacity:0;width:1px;height:1px}
+.pin .err{min-height:18px;font-size:12px;letter-spacing:.1em;color:#a33}
+.pin .x{position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);left:14px;width:44px;height:44px;border:0;background:none;font-size:24px;color:#8e8e92}
+.pin.shake .dots{animation:sh .4s}
+@keyframes sh{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+</style>
+<script>window.__PREFETCH=["album.html","cabinet.html","call.html","chat.html","dial.html","diary.html","dream.html","home.html","letters.html","listen.html","memory.html","reading.html","settings.html","tarot.html","img/310fb0ce48ba.jpg","img/12d1320bb076.jpg","img/67851eb9df60.jpg","img/3ba092e9684d.jpg","img/cacbe64a9faa.png","img/2557f9a5f62d.jpg","img/d4c81249775c.jpg","img/f52ff0ff53a1.jpg","img/47d6a9aace76.jpg","img/8d206ef2e26b.jpg","img/53cb2907a957.jpg","img/c87ea06d963c.webp","img/59d5cf2ec348.webp","img/7088c1961ec5.webp","img/32e1d8f70615.jpg","img/2d9ff2746be5.png","img/967297f17898.jpg"]</script></head><body>
+<div id="probe"></div>
+<div class="fog" id="fog" aria-hidden="true"><div class="base"></div><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b></div>
+<audio id="au" preload="metadata"></audio>
+<div class="pin" id="pin" role="dialog" aria-modal="true" aria-label="输入密码">
+  <button class="x" type="button" id="pinX" aria-label="关闭">×</button>
+  <span class="t">密码</span>
+  <div class="dots" id="pinDots"><i></i><i></i><i></i><i></i></div>
+  <span class="err" id="pinErr"></span>
+  <input id="pinIn" type="tel" inputmode="numeric" maxlength="4" autocomplete="off">
+</div>
+<script>
+(function(){
+  // ---- 安全区：iframe 里拿不到灵动岛那几截的高度，壳量好了交给里面的页面（页面里写的是 var(--sa-top) 这种） ----
+  var probe=document.getElementById("probe");
+  function insets(){var s=getComputedStyle(probe);return{"--sa-top":s.paddingTop,"--sa-right":s.paddingRight,"--sa-bottom":s.paddingBottom,"--sa-left":s.paddingLeft}}
+  window.__insets=insets();
+  var frame=null;
+  function makeFrame(src){
+    var f=document.createElement("iframe");f.className="page";f.title="Phase";
+    f.addEventListener("load",function(){if(f!==frame)return;fit();try{history.replaceState(null,"","#"+f.contentWindow.location.pathname.split("/").pop()+f.contentWindow.location.hash)}catch(e){}});
+    f.src=src;return f;
+  }
+  // 从桌面图标全屏打开时，系统报的高度偏短；壳自己用整块屏幕的高度，里面的页面就不用再修了
+  function fit(){
+    window.__insets=insets();
+    if(navigator.standalone||matchMedia("(display-mode: standalone)").matches){
+      var p=matchMedia("(orientation: portrait)").matches,h=(p?Math.max(screen.height,screen.width):Math.min(screen.height,screen.width))+"px";
+      // 壳自己也要撑到整块屏幕，不然 iframe 底下会被切掉一截，露出纯色
+      document.documentElement.style.height=h;document.body.style.height=h;
+      if(!frame.style.top||frame.style.top==="0px"||frame.style.top==="0")frame.style.height=h;
+    }
+    try{var r=frame.contentDocument.documentElement;for(var k in window.__insets)r.style.setProperty(k,window.__insets[k])}catch(e){}
+  }
+  frame=makeFrame(location.hash.length>1?location.hash.slice(1):"home.html");   // 10-20：打开先是第 I 页首页
+  document.body.appendChild(frame);fit();
+  addEventListener("resize",fit);addEventListener("orientationchange",function(){setTimeout(fit,300)});
+
+  // ---- 转场（10-20，先做日页面）：转盘上那颗月亮就是门 ----
+  // 进：新页面在上面一层加载好，从月亮的位置用一个圆铺开盖满；回：转盘在下面一层加载好，当前页缩回成那颗月亮
+  // 10-20 她试了说"不太喜欢这种"：圆形铺开先关掉（代码留着），所有换页先直接换
+  var DAY=/^$/, moving=false;   // 原来是 /^(chat|listen|album|reading|call)\.html/
+  var reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function nameOf(u){return String(u).split("/").pop()}
+  function wait(ms){return new Promise(function(r){setTimeout(r,ms)})}
+  function fin(a,ms){return Promise.race([a.finished.catch(function(){}),wait(ms)])}
+  // 等新页面能看了（DOM 好了就行，不等字体图片全下完——Google 字体慢的时候 load 要等很久）
+  // full=true（雾里）：等图片也下完（readyState complete），不然雾散开时底图还没出来
+  // 10-20 她录屏雾停了六七秒：等 complete 会连字体（Google 字体、1.7M 的筑紫明朝）一起等 → 页面出来后最多再等 0.6 秒
+  function loaded(f,url,max,full){var want=nameOf(url).split("#")[0],t0=Date.now(),dom=0;max=max||1200;return new Promise(function(r){(function poll(){
+    // 10-20 查到雾停 7 秒的真原因：原来用"body 里超过 2 个元素"判断页面好了，可这些页面 body 里正好只有 2 个 → 永远等到最长时间才换。改成看 DOM 解析完没有
+    var ok=false;try{var w=f.contentWindow;ok=nameOf(w.location.pathname)===want&&!!w.document.body&&w.document.readyState!=="loading";
+      if(ok&&full){if(!dom)dom=Date.now();ok=w.document.readyState==="complete"||Date.now()-dom>600}}catch(e){}
+    if(ok||Date.now()-t0>max)setTimeout(r,80);else setTimeout(poll,40)})()})}
+  function circle(x,y,rad){return "circle("+rad+"px at "+x+"px "+y+"px)"}
+  function far(x,y){var w=innerWidth,h=frame.offsetHeight||innerHeight;return Math.ceil(Math.hypot(Math.max(x,w-x),Math.max(y,h-y)))+4}
+  function swapTo(nf){var old=frame;frame=nf;fit();if(old&&old.parentNode)old.remove();
+    try{history.replaceState(null,"","#"+nf.contentWindow.location.pathname.split("/").pop()+nf.contentWindow.location.hash)}catch(e){}}
+  function plain(url){var nf=makeFrame(url);nf.classList.add("wait");nf.style.height=frame.style.height;nf.style.top=frame.style.top;document.body.appendChild(nf);
+    return loaded(nf,url).then(function(){nf.classList.remove("wait");swapTo(nf)})}
+  // ---- 夜页面：雾 ----
+  // 梦和标本柜不走雾（她说的：梦有自己的水滴涟漪）
+  var NIGHT=/^(tarot|memory|letters|diary)\.html/, fogEl=document.getElementById("fog");
+  window.__fogging=false;
+  function fogNav(url){
+    moving=true;window.__fogging=true;window.__fogOpen=false;fogEl.classList.add("on");
+    var nf=makeFrame(url);nf.classList.add("wait");nf.style.height=frame.style.height;nf.style.top=frame.style.top;document.body.appendChild(nf);
+    // 每团雾从它那一边的屏幕外涌进来（方向 = 它在屏幕哪边），一团接一团
+    var blobs=[].slice.call(fogEl.querySelectorAll("b")),base=fogEl.querySelector(".base"),DIR=[[-1,-.6],[1,0],[-.4,1],[1,.8],[-1,.3]],T=reduce?.15:1,anims=[];   // 涌入涌出的速度她说可以（停太久是等加载，不是这个）
+    function go(el,kf,o){var x=el.animate(kf,Object.assign({fill:"forwards"},o));anims.push(x);return x}
+    blobs.forEach(function(el,i){var d=DIR[i];
+      go(el,[{opacity:0,transform:"translate("+d[0]*28+"vmax,"+d[1]*22+"vmax) scale(.7)"},{opacity:1,transform:"none"}],{duration:1150*T,delay:i*90*T,easing:"cubic-bezier(.22,.61,.36,1)"})});
+    var a=go(base,[{opacity:0},{opacity:1}],{duration:900*T,delay:300*T,easing:"ease-in-out"});
+    // 雾后面多等一会儿也没关系，雾一直在飘
+    return Promise.all([fin(a,1500),loaded(nf,url,5000,true)]).then(function(){return wait(100)}).then(function(){
+      nf.classList.remove("wait");swapTo(nf);window.__fogOpen=true;   // 塔罗看到这个就开始它的镜子动画
+      // 雾散开：深色底先退，几团雾各自往外飘开、变大、变淡
+      var last=null;go(base,[{opacity:1},{opacity:0}],{duration:800*T,easing:"ease-in-out"});
+      blobs.forEach(function(el,i){var d=DIR[i];
+        var x=go(el,[{opacity:1,transform:"none"},{opacity:0,transform:"translate("+d[0]*32+"vmax,"+d[1]*26+"vmax) scale(1.25)"}],{duration:1400*T,delay:(4-i)*80*T,easing:"cubic-bezier(.4,0,.2,1)"});if(i===0)last=x});   // 第一团最晚散完
+      return fin(last,1900).then(function(){anims.forEach(function(x){x.cancel()});fogEl.classList.remove("on");moving=false;window.__fogging=false});
+    });
+  }
+  // 页面自己把画面演到全黑了（比如梦的水面合拢），壳拿一块同样黑的布接住：新页在布后面加载好，布再淡掉
+  var veil=document.createElement("div");veil.style.cssText="position:fixed;inset:0;z-index:8;background:#151517;display:none;pointer-events:auto";document.body.appendChild(veil);
+  window.moonVeil=function(url,color){
+    if(moving)return;moving=true;veil.style.background=color||"#151517";veil.style.display="block";veil.style.opacity="1";
+    var nf=makeFrame(url);nf.classList.add("wait");nf.style.height=frame.style.height;nf.style.top=frame.style.top;document.body.appendChild(nf);
+    loaded(nf,url,5000,true).then(function(){return wait(80)}).then(function(){
+      nf.classList.remove("wait");swapTo(nf);
+      var a=veil.animate([{opacity:1},{opacity:0}],{duration:reduce?100:650,easing:"ease-out",fill:"forwards"});
+      return fin(a,800).then(function(){a.cancel();veil.style.display="none";moving=false});
+    });
+  };
+  // 页面自己演退场时，先叫 moonPrepare 让下一页垫在下面悄悄加载；演完叫 moonReveal，当前页直接淡掉露出下面那页
+  // （10-20 梦的起雾玻璃：她说最后那片灰可以删 → 起雾的玻璃直接淡成转盘）
+  var pending=null;
+  window.moonPrepare=function(url){
+    if(moving)return Promise.reject(new Error("busy"));moving=true;
+    pending=makeFrame(url);pending.style.height=frame.style.height;pending.style.top=frame.style.top;document.body.insertBefore(pending,frame);
+    return loaded(pending,url,6000,true);
+  };
+  window.moonReveal=function(){
+    if(!pending)return;var old=frame;frame=pending;pending=null;fit();
+    try{history.replaceState(null,"","#"+frame.contentWindow.location.pathname.split("/").pop()+frame.contentWindow.location.hash)}catch(e){}
+    var a=old.animate([{opacity:1},{opacity:0}],{duration:reduce?100:700,easing:"ease-out",fill:"forwards"});
+    fin(a,900).then(function(){old.remove();moving=false});
+  };
+  // 转盘点"进入"时叫这个：rect = 那颗月亮在屏幕上的位置
+  // 10-20 她定：夜页面里只有塔罗（雾）和梦（水滴）有明显入场，记忆/信件/日记进去就淡出淡入
+  // 10-20 她录屏说记忆的淡入突兀：点了以后转盘干等一秒、新页一下子亮出来 → 改成真的"渐出渐入"：
+  //   一点就先把旧页淡成底色（同时新页在后面加载），再从底色里淡出新页。日页面也这样（底色用米白）
+  var SOFT=/^(memory|letters|diary)\.html/, DAYP=/^(home|settings|chat|listen|album|reading|call)\.html/, DARK="#151517", LIGHT="#eeedeb";
+  function fadeNav(url,color){
+    moving=true;veil.style.background=color;veil.style.display="block";
+    var nf=makeFrame(url);nf.classList.add("wait");nf.style.height=frame.style.height;nf.style.top=frame.style.top;document.body.appendChild(nf);
+    var a=veil.animate([{opacity:0},{opacity:1}],{duration:reduce?80:380,easing:"ease-in",fill:"forwards"});
+    return Promise.all([fin(a,500),loaded(nf,url,5000,true)]).then(function(){return wait(60)}).then(function(){
+      nf.classList.remove("wait");swapTo(nf);
+      var b=veil.animate([{opacity:1},{opacity:0}],{duration:reduce?80:560,easing:"ease-out",fill:"forwards"});
+      return fin(b,700).then(function(){a.cancel();b.cancel();veil.style.display="none";moving=false});
+    });
+  }
+  // 梦（10-20 她说）：不要水滴，直接在转盘上起涟漪——梦页透明地盖在转盘上，涟漪从点的那颗月亮荡开，洞里是星河；梦页演完叫 moonDone 拿掉转盘
+  function dreamNav(url,rect){
+    moving=true;window.__rippleFrom=rect?{x:rect.left+rect.width/2,y:rect.top+rect.height/2}:null;window.__rippleGo=false;
+    var old=frame,nf=makeFrame(url);nf.classList.add("wait");nf.style.background="transparent";nf.style.colorScheme="dark";/* 跟梦页一样是 dark，不然浏览器会给 iframe 垫一层不透明的底 */nf.style.height=frame.style.height;nf.style.top=frame.style.top;document.body.appendChild(nf);
+    var done=false;
+    window.moonDone=function(){if(done)return;done=true;nf.style.background="";if(old.parentNode)old.remove();moving=false;window.__rippleFrom=null};
+    loaded(nf,url,5000,true).then(function(){nf.classList.remove("wait");frame=nf;fit();
+      try{history.replaceState(null,"","#"+nf.contentWindow.location.pathname.split("/").pop())}catch(e){}
+      window.__rippleGo=true;setTimeout(window.moonDone,8000)});
+  }
+  window.moonGo=function(url,rect){
+    if(moving)return;
+    if(/^dream\.html/.test(nameOf(url))){dreamNav(url,rect);return}
+    if(SOFT.test(nameOf(url))){fadeNav(url,DARK);return}
+    if(DAYP.test(nameOf(url))){fadeNav(url,LIGHT);return}
+    if(NIGHT.test(nameOf(url))){fogNav(url);return}
+    if(reduce||!rect||!DAY.test(nameOf(url))){plain(url);return}
+    moving=true;var x=rect.left+rect.width/2,y=rect.top+rect.height/2,r0=rect.width/2;
+    var nf=makeFrame(url);nf.style.height=frame.style.height;nf.style.clipPath=nf.style.webkitClipPath=circle(x,y,0);document.body.appendChild(nf);
+    loaded(nf,url).then(function(){
+      var a=nf.animate([{clipPath:circle(x,y,r0)},{clipPath:circle(x,y,far(x,y))}],{duration:760,easing:"cubic-bezier(.65,0,.35,1)",fill:"forwards"});
+      return fin(a,860).then(function(){nf.style.clipPath=nf.style.webkitClipPath="";a.cancel();swapTo(nf);moving=false});
+    });
+  };
+  // 页面里点链接都走这里（build 的 head 脚本交过来）
+  window.moonNav=function(url){
+    if(moving)return;
+    var from=nameOf(frame.contentWindow&&frame.contentWindow.location.pathname||""),to=nameOf(url);
+    // 梦：进去是水滴涟漪、出去是水面合拢（都是梦页自己演，出去演完叫 moonVeil）
+    if(SOFT.test(to)){fadeNav(url,DARK);return}
+    // 10-20 她定：记忆、信件、梦出来也是渐出渐入（日记出来是墨，自己演）
+    if(/^(memory|letters|dream|diary)\.html/.test(from)&&/^dial\.html/.test(to)){fadeNav(url,DARK);return}
+    if(DAYP.test(to)||(DAYP.test(from)&&/^dial\.html/.test(to))){fadeNav(url,LIGHT);return}
+    if(NIGHT.test(from)||NIGHT.test(to)){fogNav(url);return}
+    if(reduce||!/^dial\.html/.test(to)||!DAY.test(from)){plain(url);return}
+    moving=true;var old=frame,nf=makeFrame(url);nf.style.height=old.style.height;
+    document.body.insertBefore(nf,old);            // 转盘垫在下面
+    loaded(nf,url).then(function(){
+      var rect=null;try{rect=nf.contentWindow.__moonRect&&nf.contentWindow.__moonRect()}catch(e){}
+      var x=rect?rect.left+rect.width/2:innerWidth*.5,y=rect?rect.top+rect.height/2:innerHeight*.5,r0=rect?rect.width/2:0;
+      frame=nf;fit();
+      var a=old.animate([{clipPath:circle(x,y,far(x,y))},{clipPath:circle(x,y,r0)},{clipPath:circle(x,y,0),offset:1}],{duration:700,easing:"cubic-bezier(.65,0,.35,1)",fill:"forwards"});
+      return fin(a,800).then(function(){old.remove();moving=false});
+    });
+  };
+  ["gesturestart","gesturechange"].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault()},{passive:false})});
+  // 键盘：iPhone 弹键盘挤的是壳这一层。壳把 iframe 缩到键盘上面那块看得见的地方，
+  // 里面的页面就像窗口变矮了一样，顶栏在上、输入框贴着键盘，不用自己再算
+  var vv=window.visualViewport,full=0;
+  function kb(){
+    if(!vv)return;
+    if(!full||vv.height>full)full=vv.height;
+    if(vv.height<full-80){frame.style.top=vv.offsetTop+"px";frame.style.height=vv.height+"px"}
+    else{frame.style.top="0";frame.style.height="";fit()}
+  }
+  if(vv){vv.addEventListener("resize",kb);vv.addEventListener("scroll",kb)}
+
+  // ---- 一起听：整个月相只有这一个播放器 ----
+  var API="/relay", au=document.getElementById("au"), LS="moon_music_v1", LS_TOK="moon_secret", LS_TOTAL="moon_music_total";
+  var M=window.MoonMusic={songs:[],lists:[],cur:null,queue:[],qname:"",qid:"all",mode:0,loaded:false,audio:au,total:0};
+  var subs=[];
+  M.sub=function(fn){subs.push(fn);return function(){subs=subs.filter(function(f){return f!==fn})}};
+  function emit(kind){subs.slice().forEach(function(f){try{f(kind)}catch(e){subs=subs.filter(function(x){return x!==f})}})}
+  try{M.total=+localStorage.getItem(LS_TOTAL)||0}catch(e){}
+  function tok(){try{return localStorage.getItem(LS_TOK)||""}catch(e){return ""}}
+  function api(path,opts){
+    opts=opts||{};var h={"Authorization":"Bearer "+tok(),"Content-Type":"application/json"};
+    return fetch(API+path,{method:opts.method||"GET",headers:h,body:opts.body}).then(function(r){
+      if(r.status===401){try{localStorage.removeItem(LS_TOK)}catch(e){}throw new Error("401")}
+      if(!r.ok)throw new Error(path+" "+r.status);return r.json()});
+  }
+
+  // 密码
+  var pin=document.getElementById("pin"),pinIn=document.getElementById("pinIn"),dots=[].slice.call(document.querySelectorAll("#pinDots i")),pinErr=document.getElementById("pinErr"),pinWait=[];
+  function askPin(){return new Promise(function(ok,no){pinWait.push([ok,no]);pin.classList.add("show");pinIn.value="";paint();setTimeout(function(){pinIn.focus()},50)})}
+  function paint(){dots.forEach(function(d,i){d.classList.toggle("on",i<pinIn.value.length)})}
+  pin.addEventListener("click",function(e){if(e.target!==document.getElementById("pinX"))pinIn.focus()});
+  document.getElementById("pinX").onclick=function(){pin.classList.remove("show");pinIn.blur();pinWait.splice(0).forEach(function(w){w[1](new Error("cancel"))})};
+  pinIn.addEventListener("input",function(){
+    pinIn.value=pinIn.value.replace(/\D/g,"").slice(0,4);paint();pinErr.textContent="";
+    if(pinIn.value.length<4)return;
+    fetch(API+"/app/pin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin:pinIn.value})})
+      .then(function(r){
+        if(r.status===429)throw new Error("锁住了，过一会儿再试");
+        if(!r.ok)throw new Error("密码不对");return r.json()})
+      .then(function(d){try{localStorage.setItem(LS_TOK,d.secret)}catch(e){}pin.classList.remove("show");pinIn.blur();pinWait.splice(0).forEach(function(w){w[0]()})})
+      .catch(function(e){pinErr.textContent=e.message==="Failed to fetch"?"连不上":e.message;pin.classList.add("shake");setTimeout(function(){pin.classList.remove("shake");pinIn.value="";paint()},420)});
+  });
+
+  // 歌
+  var CREDIT=/^(作词|作曲|编曲|制作|混音|和声|吉他|贝斯|鼓|弦乐|录音|母带|出品|监制|OP|SP|词|曲)\s*[:：]/;
+  function parseLrc(text){
+    var out=[];String(text||"").split(/\r?\n/).forEach(function(line){
+      var st=line.match(/\[(\d+):(\d+(?:\.\d+)?)\]/g),w=line.replace(/\[[^\]]*\]/g,"").trim();
+      if(!st||!w||CREDIT.test(w))return;
+      st.forEach(function(s){var m=s.match(/(\d+):(\d+(?:\.\d+)?)/);out.push({t:+m[1]*60+ +m[2],text:w})})});
+    return out.sort(function(a,b){return a.t-b.t});
+  }
+  var lrcCache={};
+  M.lrc=function(id){
+    if(lrcCache[id])return Promise.resolve(lrcCache[id]);
+    return api("/app/music/"+encodeURIComponent(id)+"/lrc").then(function(d){return lrcCache[id]=parseLrc(d.lrc)}).catch(function(){return []});
+  };
+  M.api=function(path,opts){return M.need().then(function(){return api(path,opts)})};
+  M.byId=function(id){for(var i=0;i<M.songs.length;i++)if(M.songs[i].id===id)return M.songs[i];return null};
+  M.listSongs=function(lid){if(!lid||lid==="all")return M.songs;var l=M.lists.filter(function(x){return x.id===lid})[0];return l?l.songs.map(M.byId).filter(Boolean):[]};
+  // 要用的时候才问密码、才拉歌单
+  M.need=function(){
+    if(M.loaded)return Promise.resolve(M);
+    var go=function(){return api("/app/music").then(function(d){
+      M.songs=d.songs||[];M.lists=d.lists||[];M.loaded=true;restore();emit("load");return M})};
+    return (tok()?go():askPin().then(go)).catch(function(e){if(e.message==="401")return askPin().then(go);throw e});
+  };
+
+  // 播放（一定要在点击里同步调 audio.play，不然 iPhone 不让出声）
+  var lastReport=0;
+  function report(force){
+    if(!tok())return;var now=Date.now();if(!force&&now-lastReport<20000)return;lastReport=now;
+    var b=M.cur?{id:M.cur.id,pos:au.currentTime||0,playing:!au.paused,list:M.qname}:{id:""};
+    api("/app/music/now",{method:"POST",body:JSON.stringify(b)}).catch(function(){});
+  }
+  function save(){try{localStorage.setItem(LS,JSON.stringify({id:M.cur&&M.cur.id,pos:au.currentTime||0,qid:M.qid,mode:M.mode}))}catch(e){}}
+  function restore(){
+    try{var s=JSON.parse(localStorage.getItem(LS)||"{}");M.mode=s.mode||0;M.qid=s.qid||"all";
+      var song=s.id&&M.byId(s.id);if(song&&!M.cur){setQueue(M.qid);load(song,false);au.currentTime=0;var p=s.pos||0;au.addEventListener("loadedmetadata",function f(){au.removeEventListener("loadedmetadata",f);try{au.currentTime=p}catch(e){}})}}catch(e){}
+  }
+  function setQueue(lid){M.qid=lid||"all";M.queue=M.listSongs(M.qid);var l=M.lists.filter(function(x){return x.id===M.qid})[0];M.qname=l?l.name:""}
+  function load(song,autoplay){
+    M.cur=song;au.src=song.url;
+    if(autoplay){var p=au.play();if(p&&p.catch)p.catch(function(){emit("state")})}
+    if("mediaSession" in navigator){try{navigator.mediaSession.metadata=new MediaMetadata({title:song.title,artist:song.artist||"",album:"Phase · 一起听"})}catch(e){}}
+    M.lrc(song.id).then(function(){emit("lrc")});
+    emit("song");save();report(true);
+  }
+  M.play=function(id,lid){var s=M.byId(id);if(!s)return;if(lid!==undefined)setQueue(lid);else if(!M.queue.length)setQueue("all");load(s,true)};
+  M.toggle=function(){if(!M.cur){var q=M.listSongs(M.qid);if(q.length)M.play(q[0].id,M.qid);return}if(au.paused){var p=au.play();if(p&&p.catch)p.catch(function(){})}else au.pause()};
+  function step(dir){
+    var q=M.queue.length?M.queue:M.songs;if(!q.length)return;
+    if(M.mode===2&&q.length>1){var r;do{r=q[Math.floor(Math.random()*q.length)]}while(M.cur&&r.id===M.cur.id);load(r,true);return}
+    var i=M.cur?q.findIndex(function(s){return s.id===M.cur.id}):-1;load(q[(i+dir+q.length)%q.length],true);
+  }
+  M.next=function(){step(1)};M.prev=function(){if(au.currentTime>3){au.currentTime=0;return}step(-1)};
+  M.seek=function(t){try{au.currentTime=Math.max(0,Math.min(t,au.duration||t))}catch(e){}emit("time")};
+  M.setMode=function(m){M.mode=m;save();emit("state")};
+  au.addEventListener("ended",function(){if(M.mode===1){au.currentTime=0;au.play()}else step(1)});
+  ["play","pause"].forEach(function(n){au.addEventListener(n,function(){emit("state");save();report(true)})});
+  // 只算真在放的秒数（拖进度条不算）
+  var lastT=null;
+  au.addEventListener("timeupdate",function(){
+    var t=au.currentTime;if(!au.paused&&lastT!==null){var d=t-lastT;if(d>0&&d<3){M.total+=d;try{localStorage.setItem(LS_TOTAL,Math.floor(M.total))}catch(e){}}}
+    lastT=t;emit("time");report(false);
+  });
+  au.addEventListener("seeking",function(){lastT=null});
+  setInterval(save,5000);
+  addEventListener("pagehide",function(){save();report(true)});
+  if("mediaSession" in navigator){
+    try{navigator.mediaSession.setActionHandler("play",function(){au.play()});navigator.mediaSession.setActionHandler("pause",function(){au.pause()});
+      navigator.mediaSession.setActionHandler("previoustrack",M.prev);navigator.mediaSession.setActionHandler("nexttrack",M.next)}catch(e){}
+  }
+  // 10-20：打开以后闲下来，把各页和图片一个个悄悄下好（图片有一年缓存），以后换页就不用在雾里干等
+  setTimeout(function(){
+    var list=(window.__PREFETCH||[]).slice();
+    (function next(){var u=list.shift();if(!u)return;fetch(u,{credentials:"same-origin"}).catch(function(){}).then(function(){setTimeout(next,60)})})();
+  },2500);
+  // 有钥匙的话悄悄把歌单拉好，进一起听时就是现成的
+  if(tok())M.need().catch(function(){});
+})();
+</script>
+</body></html>

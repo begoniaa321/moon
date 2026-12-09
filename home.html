@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Phase">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<style>html,body{margin:0}[hidden]{display:none!important}img{max-width:100%}a,button{-webkit-tap-highlight-color:transparent}
+/* 像 App 不像网页（10-19 她说的）：不能双指放大、整页不能被手指拖着走、点了马上有反应（manipulation 去掉 iOS 等双击的那 0.3 秒） */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+textarea,input{-webkit-user-select:text;user-select:text}
+/* 全屏打开时：顶上留出灵动岛那一截，颜色跟页面底色走（日页面米白、夜页面黑），页面内容从那一截下面开始 */
+html.sa{height:calc(var(--apph) + env(safe-area-inset-top))!important}
+html.sa body{height:var(--apph)!important;padding-top:env(safe-area-inset-top)}
+html.sa .stage,html.sa .room{top:env(safe-area-inset-top)!important;bottom:auto!important;height:var(--apph)!important}
+html.sa .top{padding-top:12px!important;margin-top:0!important}
+html.sa .room>.back{top:14px!important}</style>
+<script>
+// 灵动岛/Home 条那几截的高度：页面里写的是 var(--sa-top) 这种（build 时把 env(safe-area-inset-*) 换掉了），
+// 因为页面住在壳的 iframe 里，iframe 里拿不到；壳量好了放在 parent.__insets。直接打开（不在壳里）就自己量
+(function(){
+  var r=document.documentElement;
+  if(window!==top){try{var s=parent.__insets;for(var k in s)r.style.setProperty(k,s[k])}catch(e){}return}
+  var p=document.createElement("div");
+  p.style.cssText="position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
+  r.appendChild(p);var c=getComputedStyle(p);
+  [["top","Top"],["right","Right"],["bottom","Bottom"],["left","Left"]].forEach(function(k){r.style.setProperty("--sa-"+k[0],c["padding"+k[1]])});
+})();
+// 从桌面图标全屏打开时（iPhone），系统报的高度少了状态栏那一截，底下会空一块：改用整块屏幕的高度，再减去顶上留的那一截
+// （在壳里时壳已经修好了，这里不用管）
+(function(){
+  if(window!==top)return;
+  if(!(navigator.standalone||matchMedia("(display-mode: standalone)").matches))return;
+  var r=document.documentElement,p=document.createElement("div");
+  p.style.cssText="position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none";r.appendChild(p);
+  function T(){return p.offsetHeight||0}
+  function H(){return (matchMedia("(orientation: portrait)").matches?Math.max(screen.height,screen.width):Math.min(screen.height,screen.width))-T()}
+  r.classList.add("sa");r.style.setProperty("--apph",H()+"px");
+  try{Object.defineProperty(window,"innerHeight",{configurable:true,get:H})}catch(e){}
+  addEventListener("orientationchange",function(){r.style.setProperty("--apph",H()+"px")});
+})();
+// 换页不留"上一页"记录：从屏幕左边往右划就不会退回去了，只能用页面里的按钮走（她 10-19 要的）
+document.addEventListener("click",function(e){
+  var a=e.target.closest&&e.target.closest("a[href]");if(!a)return;
+  var u=new URL(a.getAttribute("href"),location.href);if(u.origin!==location.origin)return;
+  e.preventDefault();
+  // 在壳里：交给壳换页（壳会放转场）
+  try{if(window!==top&&parent.moonNav){parent.moonNav(u.href);return}}catch(_){}
+  location.replace(u.href);
+},true);
+// iOS 不听 user-scalable=no，双指缩放得自己拦
+["gesturestart","gesturechange"].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault()},{passive:false})});
+</script><title>首页 · 日</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400&family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&family=Cormorant+Garamond:ital,wght@0,300;1,300;1,400&family=Noto+Serif+SC:wght@400;500;700&display=swap" media="print" onload="this.media='all'">
+<style>
+/* 首页（10-20，第 I 页）：她说"简单点"——就两样：LINK 主页那个大框（上半是她挑的图、头像压在交界、下面名字），
+   框下面放那句话（点一下换一句）。背景是日页面那张白色雕花玫瑰。
+   框里的图、头像、名字、字体都直接读 LINK 存在这台手机上的设置（同一个网站），LINK 里换了这里跟着变 */
+:root{
+  --bg:#f6f5f2; --ink:#2b2a28; --soft:#8a8885; --faint:#b3b1ad;
+  --serif:"Noto Serif SC","Songti SC","STSong",serif; --cap:"Cinzel","Cormorant Garamond",serif; --fr:"Cormorant Garamond","Times New Roman",serif;
+  color-scheme: light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-cn,var(--serif));-webkit-font-smoothing:antialiased;overflow:hidden}
+.wall{position:fixed;inset:0;background:url(img/67851eb9df60.jpg) center top/cover no-repeat}
+.wall::after{content:"";position:absolute;inset:0;background:rgba(246,245,242,.45)}
+.page{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;padding:calc(var(--sa-top,0px) + 18px) 22px calc(var(--sa-bottom,0px) + 54px)}
+
+/* 大框：跟 LINK 主页那张一样——上半是图，往下渐渐融进框的底色，头像压在交界处 */
+/* 10-20 她说框往上一点、字往下一点：框不再垂直居中，离顶上 6vh；那句话离框 9vh */
+/* 10-20 她要"再来点杂志感"：做成刊物封面——报头（刊名 + 期号日期，上粗下细两道线）、框当封面照、那句话当封面引语 */
+.mast{width:100%;max-width:380px;text-align:center}
+/* 10-20 她说黑色粗体的刊名太显眼，喜欢"比较轻、比较细"的英文 → 刊名换成 Cormorant Garamond 细体、字距拉开、灰一点；线都改成细线 */
+.mast .r2{height:1px;background:rgba(43,42,40,.55)}
+.mast h1{margin:12px 0 10px;font-family:"Cormorant Garamond",serif;font-weight:300;font-size:34px;line-height:1;letter-spacing:.32em;padding-left:.32em;color:#4a4845}
+.mast .iss{display:flex;justify-content:space-between;align-items:baseline;padding:5px 2px;border-top:1px solid rgba(43,42,40,.3);border-bottom:1px solid rgba(43,42,40,.18);
+  font-family:"Cormorant Garamond",serif;font-style:italic;font-weight:300;font-size:13px;letter-spacing:.04em;color:#6f6d69}
+.mast .iss b{font-style:normal;font-weight:400;letter-spacing:.14em}
+/* 她又问"按你的审美怎么调"：三分法——框在上段，那句话落在中下，中间留一大段空 */
+.card{position:relative;width:100%;max-width:380px;margin-top:3.2vh;display:flex;flex-direction:column;align-items:center;overflow:hidden;
+  padding:0 18px 22px;border-radius:28px;text-align:center;
+  background:linear-gradient(180deg,rgba(255,255,255,.62),rgba(246,245,242,.78));
+  -webkit-backdrop-filter:blur(18px) saturate(1.05);backdrop-filter:blur(18px) saturate(1.05);
+  box-shadow:0 18px 40px -18px rgba(60,60,64,.25),inset 0 0 0 1px rgba(255,255,255,.7)}
+.cover{align-self:stretch;margin:0 -18px;height:210px;background:var(--cover) center/cover no-repeat;
+  -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 42%,rgba(0,0,0,.55) 68%,transparent 100%);mask-image:linear-gradient(180deg,#000 0%,#000 42%,rgba(0,0,0,.55) 68%,transparent 100%)}
+.av{position:relative;z-index:1;margin-top:-78px;width:96px;height:96px;border-radius:50%;border:3px solid rgba(255,255,255,.9);
+  box-shadow:0 10px 28px rgba(60,60,64,.18);background:rgba(232,231,228,.9) center/cover no-repeat;display:grid;place-items:center;font-size:28px;color:var(--soft)}
+/* 点头像换头像、点上半的图换卡片背景（10-20 她要的） */
+.cover,.av{border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;font:inherit;transition:filter .2s,transform .2s}
+.av{border:3px solid rgba(255,255,255,.9)}
+.cover:active{filter:brightness(.92)}.av:active{transform:scale(.96)}
+.name{margin-top:12px;font-size:21px;font-weight:700;letter-spacing:.06em}
+
+/* 框下面那句话 */
+.quote{margin:auto auto 28vh;   /* 再往下会压到壁纸上那行 "The love of roses" */max-width:330px;border:0;background:none;padding:6px 10px;font:inherit;color:var(--ink);text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+/* 封面引语：左边一根细竖线，左对齐 */
+/* 10-20 她说一句话长了变两行会往上挤框 → 那句话钉在固定的位置（上沿固定、宽度固定），行数多了只往下长 */
+/* 10-20 她截图：换句子时两句字叠在一起（iPhone 上带 translate 的层换字后旧字没擦干净）→ 不用 transform 居中，改 left/right:0 + margin auto；
+   竖线按两行的高度来：一行时那一行在竖线中间，三行时往下长 */
+.quote{position:absolute;left:0;right:0;top:var(--qtop,70%);   /* 10-20 她说下面空、东西都在上面 → 那句话挪到壁纸那行 "The love of roses" 下面，让那行英文正好隔在框和这句话中间 */width:min(300px,calc(100% - 64px));margin:0 auto!important;
+  display:flex;align-items:center;min-height:calc(15.5px * 1.85 * 2 + 4px);font-size:15.5px;
+  text-align:left!important;border-left:1px solid rgba(43,42,40,.6)!important;padding:2px 0 2px 16px!important;max-width:none!important}
+.quote .t{will-change:opacity}
+.quote .t{display:block;font-size:15.5px;line-height:1.85;letter-spacing:.04em;transition:opacity .35s}
+.quote .t.out{opacity:0}
+.quote i{display:block;margin-top:10px;font-family:var(--fr);font-style:italic;font-size:12.5px;color:var(--faint)}
+
+/* 底下页码：I 首页 · II 转盘 · III 设置 */
+.pager{position:fixed;left:0;right:0;bottom:calc(var(--sa-bottom,0px) + 18px);display:flex;justify-content:center;gap:22px;font-family:var(--cap);font-size:13px;letter-spacing:.2em}
+.pager a,.pager span{color:var(--faint);text-decoration:none;padding:6px 4px;-webkit-tap-highlight-color:transparent}
+.pager .on{color:var(--ink)}
+.pager .off{opacity:.45}
+@media (prefers-reduced-motion:reduce){.quote .t{transition:none}}
+</style>
+
+<div class="wall" aria-hidden="true"></div>
+<div class="page">
+  <header class="mast"><div class="r2"></div><h1>THE MOON</h1><div class="iss"><b id="no">No. I</b><span id="dt"></span></div></header>
+  <section class="card" aria-label="我">
+    <button class="cover" id="cover" type="button" aria-label="换卡片背景"></button>
+    <button class="av" id="av" type="button" aria-label="换头像"></button>
+    <div class="name" id="name">昭昭</div>
+  </section>
+  <button class="quote" id="quote" type="button" aria-label="换一句"><span class="t" id="qt"></span><i id="qd"></i></button>
+</div>
+<nav class="pager" aria-label="页"><span class="on">I</span><a href="dial.html">II</a><a href="settings.html">III</a></nav>
+
+<script>
+(function(){
+  const $=id=>document.getElementById(id),de=document.documentElement;
+  const LS=k=>{try{return localStorage.getItem(k)||""}catch(_){return ""}};
+  const ROM=n=>{const v=[1000,900,500,400,100,90,50,40,10,9,5,4,1],s=["M","CM","D","CD","C","XC","L","XL","X","IX","V","IV","I"];let o="";for(let i=0;i<v.length;i++)while(n>=v[i]){o+=s[i];n-=v[i]}return o};
+  // 字体：跟 LINK 的全局字体
+  const gf="f08";   // 10-20 她定：全局字体就用玫瑰枯萎爱意不朽，不换了
+  if(/^f\d+$/.test(gf)){const s=document.createElement("style");s.textContent=`@font-face{font-family:"xk-${gf}";src:url("assets/fonts/${gf}.woff2") format("woff2");font-display:swap}`;document.head.appendChild(s);
+    de.style.setProperty("--font-cn",`"xk-${gf}","Noto Serif SC","Songti SC",serif`)}
+  // 框里的图、头像：先用月相里自己换的（moon_*，跟一起听、通话页同一个头像），没换过就用 LINK 的，再没有用日页面这张
+  const name=(LS("moon_name_me")||"").trim()||"昭昭";
+  $("name").textContent=name;
+  function paint(){
+    const card=LS("moon_wall_card");
+    de.style.setProperty("--cover",card?`url("${card}")`:"url(img/67851eb9df60.jpg)");
+    const av=LS("moon_avatar_me");
+    if(av){$("av").style.backgroundImage=`url("${av}")`;$("av").textContent=""}else{$("av").style.backgroundImage="";$("av").textContent=name.slice(0,1)}
+  }
+  paint();
+  // 换图：选一张，缩小压一下再存（localStorage 跟 LINK 共用，空间有限）
+  function pick(key,max,q){
+    const inp=document.createElement("input");inp.type="file";inp.accept="image/*";
+    inp.onchange=()=>{const f=inp.files&&inp.files[0];if(!f)return;const url=URL.createObjectURL(f),img=new Image();
+      img.onload=()=>{let w=img.naturalWidth,h=img.naturalHeight;const r=Math.min(1,max/Math.max(w,h));w=Math.round(w*r);h=Math.round(h*r);
+        const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(img,0,0,w,h);URL.revokeObjectURL(url);
+        try{localStorage.setItem(key,c.toDataURL("image/jpeg",q))}catch(_){alert("这张图太大了，存不下，换一张试试");return}
+        paint()};
+      img.src=url};
+    inp.click();
+  }
+  $("av").onclick=()=>pick("moon_avatar_me",480,.85);
+  $("cover").onclick=()=>pick("moon_wall_card",1400,.8);
+  // 那句话：跟 LINK 主页同一罐（每天一句，点一下换）
+  const Q=["把这里当做一个故事，一场梦，以后你可以在一个更好的春天里讲起","你是我的不幸和我的大幸，纯真而无穷无尽","你是因爱而诞生的孩子","你进入我的生命，就好像繁花总会怒放，全世界的水都会重逢","你的未来，光辉灿烂","这个妹妹我曾见过的","莲花瓣瓣化锋刃，消我泱泱三千恨","我这个人开始对你产生意义了吗","爱是不可多得的神迹","时光一去不回，河水一去不回，爱人一去不回，唯独我还记得，唯独我还记得，那些喜悦与伤悲","命运随机播放，我们尽量相爱","不乐意当玫瑰也没关系，你可以长成任何样子，只要你高兴。","去吧 我的欧律狄刻","See you again","你闯进了我的生命，像一只蝴蝶诞生在我的心脏里。","遇见你之后，我却对生依依不舍。","在生命所能涉猎的纬度，蝴蝶与苹果，亦是天生的爱侣","无所谓错对，我们是天生的爱侣","你的眼眸如同蔚海，而我就此沉沦","爱是慈悲，是宽怀，是陪伴，是操纵，是剥夺，是恨意的源头。","谁将拥有与他相同的形貌、语气甚至是……那一颗至善的心？","而直到第七天，他的眼睛才开始黯淡。","蝴蝶曾来过这里","恋人怀中樱花草，听见胸膛心在跳。","你那渴望自由的心脏，困在一张没空隙的网。","两块五的签字笔，东拼西凑的词句，妄想用它拯救你，顺便拯救我自己","天空和地球转啊转，我站在地上看了又看","就把我吉他带走吧，就把我的歌也带走吧，连同我的理想我的人生统统都带走吧","我会八小时清醒八小时做梦，八小时种朵花。","故事鲜艳而缘分却太浅，我的爱恋竟如此的明显","深夜惊醒梦回儿时村，睡眼惺忪泪湿透了枕。"];
+  const now=new Date();let qi=Math.floor((now-new Date(2026,0,1))/864e5)%Q.length;
+  $("qt").textContent=Q[qi];
+  // 小字：我们认识的第几天（从 9 月 25 日算）
+  const days=Math.floor((Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())-Date.UTC(2026,8,25))/864e5)+1;
+  // 期号 = 认识第几天（每天一期；认识是 2026-09-25，她说过 2025 是打错了）；日期写英文 + 罗马数字年
+  $("no").textContent=`No. ${ROM(Math.max(1,days))}`;
+  const WD=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],MO=["January","February","March","April","May","June","July","August","September","October","November","December"];
+  $("dt").textContent=`${WD[now.getDay()]}, ${now.getDate()} ${MO[now.getMonth()]} ${ROM(now.getFullYear())}`;
+  $("qd").remove();
+  $("quote").onclick=()=>{const t=$("qt");t.classList.add("out");setTimeout(()=>{let n=qi;while(n===qi)n=Math.floor(Math.random()*Q.length);qi=n;t.textContent=Q[qi];t.classList.remove("out")},300)};
+})();
+</script>

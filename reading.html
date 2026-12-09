@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Phase">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<style>html,body{margin:0}[hidden]{display:none!important}img{max-width:100%}a,button{-webkit-tap-highlight-color:transparent}
+/* 像 App 不像网页（10-19 她说的）：不能双指放大、整页不能被手指拖着走、点了马上有反应（manipulation 去掉 iOS 等双击的那 0.3 秒） */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+textarea,input{-webkit-user-select:text;user-select:text}
+/* 全屏打开时：顶上留出灵动岛那一截，颜色跟页面底色走（日页面米白、夜页面黑），页面内容从那一截下面开始 */
+html.sa{height:calc(var(--apph) + env(safe-area-inset-top))!important}
+html.sa body{height:var(--apph)!important;padding-top:env(safe-area-inset-top)}
+html.sa .stage,html.sa .room{top:env(safe-area-inset-top)!important;bottom:auto!important;height:var(--apph)!important}
+html.sa .top{padding-top:12px!important;margin-top:0!important}
+html.sa .room>.back{top:14px!important}</style>
+<script>
+// 灵动岛/Home 条那几截的高度：页面里写的是 var(--sa-top) 这种（build 时把 env(safe-area-inset-*) 换掉了），
+// 因为页面住在壳的 iframe 里，iframe 里拿不到；壳量好了放在 parent.__insets。直接打开（不在壳里）就自己量
+(function(){
+  var r=document.documentElement;
+  if(window!==top){try{var s=parent.__insets;for(var k in s)r.style.setProperty(k,s[k])}catch(e){}return}
+  var p=document.createElement("div");
+  p.style.cssText="position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
+  r.appendChild(p);var c=getComputedStyle(p);
+  [["top","Top"],["right","Right"],["bottom","Bottom"],["left","Left"]].forEach(function(k){r.style.setProperty("--sa-"+k[0],c["padding"+k[1]])});
+})();
+// 从桌面图标全屏打开时（iPhone），系统报的高度少了状态栏那一截，底下会空一块：改用整块屏幕的高度，再减去顶上留的那一截
+// （在壳里时壳已经修好了，这里不用管）
+(function(){
+  if(window!==top)return;
+  if(!(navigator.standalone||matchMedia("(display-mode: standalone)").matches))return;
+  var r=document.documentElement,p=document.createElement("div");
+  p.style.cssText="position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none";r.appendChild(p);
+  function T(){return p.offsetHeight||0}
+  function H(){return (matchMedia("(orientation: portrait)").matches?Math.max(screen.height,screen.width):Math.min(screen.height,screen.width))-T()}
+  r.classList.add("sa");r.style.setProperty("--apph",H()+"px");
+  try{Object.defineProperty(window,"innerHeight",{configurable:true,get:H})}catch(e){}
+  addEventListener("orientationchange",function(){r.style.setProperty("--apph",H()+"px")});
+})();
+// 换页不留"上一页"记录：从屏幕左边往右划就不会退回去了，只能用页面里的按钮走（她 10-19 要的）
+document.addEventListener("click",function(e){
+  var a=e.target.closest&&e.target.closest("a[href]");if(!a)return;
+  var u=new URL(a.getAttribute("href"),location.href);if(u.origin!==location.origin)return;
+  e.preventDefault();
+  // 在壳里：交给壳换页（壳会放转场）
+  try{if(window!==top&&parent.moonNav){parent.moonNav(u.href);return}}catch(_){}
+  location.replace(u.href);
+},true);
+// iOS 不听 user-scalable=no，双指缩放得自己拦
+["gesturestart","gesturechange"].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault()},{passive:false})});
+</script><title>阅读 · 日</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&family=Noto+Serif+SC:wght@400;500&display=swap" media="print" onload="this.media='all'">
+<style>
+/* 阅读（10-20）：跟相册是同一本杂志的另一个栏目——The Reading Room。她说日页面"只要简约高级英伦"。
+   数据是她 Kindle 的 reading.json（电脑上的我整理、传到东京）：报头下一排大细数字；正在读；这一年 12 根细竖线；
+   一圈 24 小时表盘看几点读；书架（读得最久的）；读完的书做成英国图书馆借书卡，日子像盖了红色日期章（全页唯一的红） */
+:root{
+  --paper:#f4f4f2; --ink:#2f2f31; --soft:#8a8a8e; --faint:#b9b9bd; --rule:rgba(47,47,49,.16); --red:#8e2a2e;
+  --serif:"Noto Serif SC","Songti SC","STSong",serif; --fr:"Cormorant Garamond","Times New Roman",serif;
+  --fell:"IM Fell English","Cormorant Garamond",serif; --fellsc:"IM Fell English SC","IM Fell English",serif;
+  --m:18px; --g:10px;
+  color-scheme: light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--serif);-webkit-font-smoothing:antialiased;overflow:hidden}
+.paper{position:fixed;inset:0;background:radial-gradient(ellipse at 50% -10%,#fff,rgba(255,255,255,0) 60%),var(--paper)}
+.bar{position:fixed;z-index:4;left:0;right:0;top:0;max-width:440px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;
+  height:calc(var(--sa-top,0px) + 48px);padding:var(--sa-top,0px) var(--m) 0}
+.bar::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(var(--sa-top,0px) + 48px);background:linear-gradient(var(--paper) 75%,rgba(244,244,242,0));z-index:-1}
+.ib{width:40px;height:40px;margin-left:-10px;border:0;background:none;color:var(--soft);display:grid;place-items:center;padding:0;cursor:pointer}
+.ib svg{width:20px;height:20px}
+.kept{font-family:var(--fr);font-style:italic;font-size:13px;color:var(--soft)}
+.scroll{position:fixed;inset:0;z-index:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  padding:calc(var(--sa-top,0px) + 50px) 0 calc(var(--sa-bottom,0px) + 50px)}
+.page{max-width:440px;margin:0 auto;padding:0 var(--m)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);column-gap:var(--g)}
+
+/* 报头 */
+.mast{border-top:2px solid var(--ink);margin-top:6px;padding-top:12px}
+.mast h1{margin:0;font-family:var(--fellsc);font-weight:400;font-size:34px;line-height:1.05;letter-spacing:.04em}
+.mast .sub{display:flex;justify-content:space-between;align-items:baseline;margin-top:10px;padding:7px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);
+  font-family:var(--fr);font-style:italic;font-size:13px;color:var(--soft)}
+.mast .sub b{font-family:var(--serif);font-style:normal;font-weight:400;font-size:11.5px;letter-spacing:.14em;color:var(--ink)}
+.stats{grid-template-columns:repeat(3,1fr);margin-top:20px}
+.stat .n{font-family:var(--fr);font-weight:300;font-size:46px;line-height:.9;letter-spacing:-.01em}
+.stat .l{margin-top:6px;font-size:11.5px;color:var(--soft);letter-spacing:.12em}
+.stat .l i{font-family:var(--fell);letter-spacing:0;margin-right:4px;color:var(--ink)}
+.stat+.stat{border-left:1px solid var(--rule);padding-left:12px}
+
+/* 栏目标题 */
+.sec{margin-top:40px;padding-top:10px;border-top:2px solid var(--ink);display:flex;justify-content:space-between;align-items:baseline}
+.sec h2{margin:0;font-family:var(--fell);font-style:italic;font-weight:400;font-size:26px}
+.sec span{font-size:12px;letter-spacing:.14em;color:var(--soft)}
+
+/* 正在读 */
+.now{margin-top:16px}
+.now .t{font-size:22px;line-height:1.4;letter-spacing:.04em}
+.now .f{margin-top:4px;font-family:var(--fell);font-style:italic;font-size:14px;color:var(--soft)}
+.prog{position:relative;height:14px;margin-top:14px}
+.prog::before{content:"";position:absolute;left:0;right:0;top:6px;height:1px;background:var(--rule)}
+.prog i{position:absolute;left:0;top:6px;height:1px;background:var(--ink)}
+.prog b{position:absolute;top:3px;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:var(--ink)}
+.now .meta{display:flex;justify-content:space-between;font-family:var(--fr);font-style:italic;font-size:13px;color:var(--soft)}
+.desk{margin-top:16px;padding-top:8px;border-top:1px solid var(--rule);font-size:12.5px;line-height:2;color:var(--soft)}
+.desk b{font-family:var(--fellsc);font-weight:400;font-size:11px;letter-spacing:.2em;color:var(--ink);margin-right:6px}
+
+/* 这一年 */
+.year{margin-top:18px}
+.bars{display:grid;grid-template-columns:repeat(12,1fr);align-items:end;height:120px;border-bottom:1px solid var(--ink)}
+.bars i{justify-self:center;width:2px;background:var(--ink);min-height:1px;position:relative}
+.bars i.top{background:var(--red)}
+.bars i span{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);font-family:var(--fr);font-style:italic;font-size:11px;color:var(--soft);white-space:nowrap}
+.months{display:grid;grid-template-columns:repeat(12,1fr);margin-top:6px;text-align:center;font-family:var(--fellsc);font-size:10.5px;color:var(--soft)}
+.note{margin-top:14px;font-size:12.5px;line-height:1.8;color:var(--soft)}
+.note b{font-family:var(--fr);font-weight:400;font-size:17px;color:var(--ink);margin:0 2px}
+
+/* 几点读 */
+.clock{margin-top:16px;align-items:center}
+.clock svg{grid-column:1/3;width:100%;height:auto}
+.clock .say{grid-column:3/5;font-size:13px;line-height:1.9;color:var(--soft)}
+.clock .say b{display:block;font-family:var(--fr);font-weight:300;font-size:44px;line-height:1;color:var(--ink)}
+.clock .say i{font-family:var(--fell);color:var(--ink)}
+
+/* 书架 */
+.shelf{margin-top:8px}
+.bk{display:grid;grid-template-columns:30px 1fr auto;column-gap:8px;align-items:baseline;padding:12px 0 10px;border-bottom:1px solid var(--rule)}
+.bk .no{font-family:var(--fr);font-style:italic;font-size:15px;color:var(--faint)}
+.bk .t{font-size:14.5px;letter-spacing:.04em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bk .t small{display:block;margin-top:2px;font-family:var(--fell);font-style:italic;font-size:12px;color:var(--soft)}
+.bk .h{font-family:var(--fr);font-size:16px}
+.bk .h small{font-size:11px;font-style:italic;color:var(--soft);margin-left:2px}
+.bk .p{grid-column:2/4;position:relative;height:1px;margin-top:8px;background:var(--rule)}
+.bk .p i{position:absolute;left:0;top:0;height:1px;background:var(--ink)}
+
+/* 借书卡 */
+.card{margin-top:16px;background:#fbfaf6;border:1px solid rgba(120,110,90,.3);box-shadow:0 10px 26px -14px rgba(47,47,49,.35);padding:14px 14px 18px}
+.card .hd{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px;border-bottom:2px solid var(--ink)}
+.card .hd b{font-family:var(--fellsc);font-weight:400;font-size:13px;letter-spacing:.22em}
+.card .hd span{font-family:var(--fell);font-style:italic;font-size:12px;color:var(--soft)}
+.card .row{display:grid;grid-template-columns:1fr 92px;align-items:center;min-height:36px;border-bottom:1px solid rgba(120,110,90,.22)}
+.card .row .t{font-size:13.5px;padding-right:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .row .st{justify-self:center;font-family:"Courier New",monospace;font-size:11.5px;font-weight:700;letter-spacing:.06em;color:var(--red);
+  border:1.5px solid var(--red);border-radius:3px;padding:1px 6px;transform:rotate(var(--r));opacity:.78;mix-blend-mode:multiply}
+.line{margin:40px 0 0;padding-top:14px;border-top:1px solid var(--rule);font-size:13.5px;line-height:2;color:var(--soft);letter-spacing:.04em}
+.line b{font-family:var(--fr);font-weight:400;font-size:19px;color:var(--ink);margin:0 2px}
+.card .row.more{display:none}
+.card.open .row.more{display:grid}
+.card .all{display:block;margin:12px auto 0;border:0;background:none;padding:6px 10px;font-family:var(--fell);font-style:italic;font-size:14px;color:var(--ink);cursor:pointer;
+  border-bottom:1px solid var(--rule);-webkit-tap-highlight-color:transparent}
+.end{margin-top:40px;padding-top:12px;border-top:2px solid var(--ink);text-align:center;font-family:var(--fell);font-style:italic;font-size:14px;color:var(--soft)}
+.empty{margin-top:28vh;text-align:center;font-family:var(--fell);font-style:italic;font-size:17px;color:var(--soft)}
+</style>
+
+<div class="paper" aria-hidden="true"></div>
+<div class="bar"><a class="ib" href="dial.html#read" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></a><span class="kept" id="upd"></span></div>
+<div class="scroll"><div class="page" id="pg"></div></div>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const esc=t=>String(t||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+const MM=(()=>{try{return window!==top&&parent.MoonMusic||null}catch(e){return null}})();
+const ROM=n=>{const v=[1000,900,500,400,100,90,50,40,10,9,5,4,1],s=["M","CM","D","CD","C","XC","L","XL","X","IX","V","IV","I"];let o="";for(let i=0;i<v.length;i++)while(n>=v[i]){o+=s[i];n-=v[i]}return o};
+const md=s=>{const m=String(s||"").match(/(\d{4})-(\d{2})-(\d{2})/);return m?`${+m[2]}.${+m[3]}`:""};
+const hrs=h=>h>=10?Math.round(h):Math.round(h*10)/10;
+const MON="JFMAMJJASOND";
+
+function render(d){
+  if(!d||d.empty){$("pg").innerHTML=`<div class="empty">the reading room is quiet</div>`;return}
+  $("upd").textContent=d.updated?"updated "+md(d.updated):"";
+  const yr=(d.last_day||"").slice(0,4);
+  let h=`<div class="mast"><h1>The Reading Room</h1><div class="sub"><span>Vol. I${yr?" · "+ROM(+yr):""}</span><b>since ${esc(md(d.first_day))}${d.first_day?" · "+d.first_day.slice(0,4):""}</b></div></div>
+  <div class="grid stats">
+    <div class="stat"><div class="n">${hrs(d.total_hours||0)}</div><div class="l"><i>hours</i>小时</div></div>
+    <div class="stat"><div class="n">${d.books||0}</div><div class="l"><i>books</i>本书</div></div>
+    <div class="stat"><div class="n">${d.reading_days||0}</div><div class="l"><i>days</i>天</div></div>
+  </div>`;
+
+  // 正在读：最近打开的那本
+  // 10-20 她说"正在读不要了，改成 top 十，按时间排序，上下排，书名下有阅读百分比"
+  const top10=(d.top_books||[]).slice().sort((a,b)=>(b.hours||0)-(a.hours||0)).slice(0,10);
+  if(top10.length)h+=`<div class="sec"><h2>Top Ten</h2><span>读得最久的十本</span></div><div class="shelf">${top10.map((b,i)=>{const p=Math.max(0,Math.min(100,b.percent||0));
+    return `<div class="bk"><span class="no">${String(i+1).padStart(2,"0")}</span><span class="t">${esc(b.title)}<small>${p>=99?"读完了":p.toFixed(p<10?1:0)+"%"}</small></span><span class="h">${hrs(b.hours)}<small>h</small></span></div>`}).join("")}</div>`;
+  const now=[];
+  if(now.length){const b=now[0],p=Math.max(0,Math.min(100,b.percent||0));
+    h+=`<div class="sec"><h2>Now Reading</h2><span>正在读</span></div>
+    <div class="now"><div class="t">${esc(b.title)}</div><div class="f">${esc(b.folder||"")}</div>
+      <div class="prog"><i style="width:${p}%"></i><b style="left:${p}%"></b></div>
+      <div class="meta"><span>${p.toFixed(p<10?1:0)}%</span><span>last opened ${esc(md(b.last))}</span></div>
+      ${now.length>1?`<div class="desk"><b>On the desk</b>${now.slice(1,5).map(x=>esc(x.title)).join(" · ")}</div>`:""}</div>`;}
+
+  // 10-20 她说"有点看不明白，信息量太大了"：图表和书架都拿掉，只留数字、正在读、一句话、借书卡
+  const hd0=d.hours_of_day||[],pk=hd0.length===24?hd0.indexOf(Math.max(...hd0)):-1;
+  if(d.best_day||pk>=0)h+=`<p class="line">${d.best_day?`读得最多的那天是 <b>${esc(md(d.best_day.date))}</b>，读了 <b>${hrs(d.best_day.hours)}</b> 小时`:""}${d.best_day&&pk>=0?"；":""}${pk>=0?`最常在 <b>${pk}</b> 点翻开书`:""}。</p>`;
+  const SIMPLE=true;
+  const ms=SIMPLE?[]:(d.months||[]).slice(-12);
+  if(ms.length){const mx=Math.max(...ms.map(m=>m.hours||0),1),top=ms.reduce((a,m)=>m.hours>a.hours?m:a,ms[0]);
+    h+=`<div class="sec"><h2>The Year</h2><span>这一年</span></div><div class="year">
+      <div class="bars">${ms.map(m=>`<i class="${m===top?"top":""}" style="height:${Math.max(1,(m.hours||0)/mx*100)}%">${m===top?`<span>${hrs(m.hours)} h</span>`:""}</i>`).join("")}</div>
+      <div class="months">${ms.map(m=>MON[+m.month.slice(5)-1]).join("</span><span>").replace(/^/,"<span>")}</span></div>
+      ${d.best_day?`<div class="note">读得最多的一天是 <b>${esc(md(d.best_day.date))}</b>，那天读了 <b>${hrs(d.best_day.hours)}</b> 小时。</div>`:""}</div>`;}
+
+  // 几点读：一圈 24 小时，读得多的钟点颜色深
+  const hd=SIMPLE?[]:d.hours_of_day||[];
+  if(hd.length===24){const mx=Math.max(...hd,1),peak=hd.indexOf(Math.max(...hd));
+    let segs="";for(let k=0;k<24;k++){const a0=(k/24)*Math.PI*2-Math.PI/2+.02,a1=((k+1)/24)*Math.PI*2-Math.PI/2-.02,R=44,r=30,
+      p=(a,rr)=>`${(50+Math.cos(a)*rr).toFixed(2)} ${(50+Math.sin(a)*rr).toFixed(2)}`,o=.06+.94*(hd[k]/mx);
+      segs+=`<path d="M${p(a0,R)} A${R} ${R} 0 0 1 ${p(a1,R)} L${p(a1,r)} A${r} ${r} 0 0 0 ${p(a0,r)}Z" fill="${k===peak?"#8e2a2e":"#2f2f31"}" opacity="${o.toFixed(2)}"/>`}
+    const lab=[0,6,12,18].map(k=>{const a=(k/24)*Math.PI*2-Math.PI/2;return `<text x="${(50+Math.cos(a)*22).toFixed(1)}" y="${(50+Math.sin(a)*22+2).toFixed(1)}" font-size="6" text-anchor="middle" font-family="Cormorant Garamond" fill="#8a8a8e">${k}</text>`}).join("");
+    const night=hd.slice(0,5).reduce((a,b)=>a+b,0)+hd[22]+hd[23],sum=hd.reduce((a,b)=>a+b,0)||1;
+    h+=`<div class="sec"><h2>By the Clock</h2><span>几点读</span></div>
+    <div class="grid clock"><svg viewBox="0 0 100 100" aria-hidden="true">${segs}${lab}</svg>
+      <div class="say"><b>${peak}:00</b>最常在 <i>${peak}</i> 点翻开书。<br>夜里十点到清晨五点读的，占了 ${Math.round(night/sum*100)}%。</div></div>`;}
+
+  // 书架：读得最久的
+  const tb=SIMPLE?[]:(d.top_books||[]).slice(0,10);
+  if(tb.length){h+=`<div class="sec"><h2>The Shelf</h2><span>读得最久的</span></div><div class="shelf">${tb.map((b,i)=>{const p=Math.max(0,Math.min(100,b.percent||0));
+    return `<div class="bk"><span class="no">${String(i+1).padStart(2,"0")}</span><span class="t">${esc(b.title)}<small>${esc(b.folder||"")}</small></span><span class="h">${hrs(b.hours)}<small>h</small></span><span class="p"><i style="width:${p}%"></i></span></div>`}).join("")}</div>`;}
+
+  // 读完的书：图书馆借书卡 + 红色日期章
+  // Kindle 有时候读到 100% 也不标"读完"（10-20 她发现砸锅卖铁、赛博游戏没出现），进度 ≥99% 的也算，日子用最后打开那天
+  const seenT=new Set((d.finished||[]).map(b=>b.title));
+  const extra=[...(d.top_books||[]),...(d.reading_now||[])].filter(b=>(b.percent||0)>=99&&!seenT.has(b.title)&&(seenT.add(b.title),true)).map(b=>({title:b.title,date:b.last}));
+  const fin=[...(d.finished||[]),...extra].sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  if(fin.length){h+=`<div class="sec"><h2>Finished</h2><span>读完的</span></div>
+    <div class="card" id="fin"><div class="hd"><b>Date Finished</b><span>${fin.length} volumes</span></div>
+    ${fin.map((b,i)=>{const m=String(b.date||"").match(/(\d{4})-(\d{2})-(\d{2})/),stamp=m?`${m[3]} ${"JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC".substr((+m[2]-1)*3,3)} ${m[1].slice(2)}`:"";
+      return `<div class="row${i>=10?" more":""}"><span class="t">${esc(b.title)}</span><span class="st" style="--r:${((i*37%9)-4)*.8}deg">${stamp}</span></div>`}).join("")}
+    ${fin.length>10?`<button class="all" id="all">more · 全部 ${fin.length} 本</button>`:""}</div>`;}
+
+  h+=`<div class="end">fin.</div>`;
+  $("pg").innerHTML=h;
+  // 读完的超过十本：先显示十本，点"more"看全部
+  const all=$("all");if(all)all.onclick=()=>{const c=$("fin"),open=c.classList.toggle("open");all.textContent=open?"less · 收起":`more · 全部 ${fin.length} 本`};
+}
+
+const DEMO={updated:"2026-10-12 19:14",total_hours:273,books:64,reading_days:211,first_day:"2025-11-10",last_day:"2026-10-12",best_day:{date:"2026-08-16",hours:10},
+  months:[4.3,12,20,18,25,22,30,41,35,28,24,14].map((h,i)=>({month:(i<2?"2025-":"2026-")+String(i<2?11+i:i-1).padStart(2,"0"),hours:h})),
+  hours_of_day:[9,7,5,3,1,0,0,0,1,2,3,4,5,4,4,5,6,7,8,10,12,14,13,11],
+  reading_now:[{title:"示意书名",folder:"言情",percent:42,last:"2026-10-12"}],
+  top_books:[{title:"示意书名一",folder:"女无",hours:51.7,percent:86.8},{title:"示意书名二",folder:"言情",hours:30,percent:100}],
+  finished:[{title:"示意读完的书",date:"2026-10-07"}]};
+if(MM)MM.api("/app/reading").then(render).catch(()=>render(null));else render(DEMO);
+})();
+</script>

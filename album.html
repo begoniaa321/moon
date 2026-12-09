@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Phase">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<style>html,body{margin:0}[hidden]{display:none!important}img{max-width:100%}a,button{-webkit-tap-highlight-color:transparent}
+/* 像 App 不像网页（10-19 她说的）：不能双指放大、整页不能被手指拖着走、点了马上有反应（manipulation 去掉 iOS 等双击的那 0.3 秒） */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+textarea,input{-webkit-user-select:text;user-select:text}
+/* 全屏打开时：顶上留出灵动岛那一截，颜色跟页面底色走（日页面米白、夜页面黑），页面内容从那一截下面开始 */
+html.sa{height:calc(var(--apph) + env(safe-area-inset-top))!important}
+html.sa body{height:var(--apph)!important;padding-top:env(safe-area-inset-top)}
+html.sa .stage,html.sa .room{top:env(safe-area-inset-top)!important;bottom:auto!important;height:var(--apph)!important}
+html.sa .top{padding-top:12px!important;margin-top:0!important}
+html.sa .room>.back{top:14px!important}</style>
+<script>
+// 灵动岛/Home 条那几截的高度：页面里写的是 var(--sa-top) 这种（build 时把 env(safe-area-inset-*) 换掉了），
+// 因为页面住在壳的 iframe 里，iframe 里拿不到；壳量好了放在 parent.__insets。直接打开（不在壳里）就自己量
+(function(){
+  var r=document.documentElement;
+  if(window!==top){try{var s=parent.__insets;for(var k in s)r.style.setProperty(k,s[k])}catch(e){}return}
+  var p=document.createElement("div");
+  p.style.cssText="position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
+  r.appendChild(p);var c=getComputedStyle(p);
+  [["top","Top"],["right","Right"],["bottom","Bottom"],["left","Left"]].forEach(function(k){r.style.setProperty("--sa-"+k[0],c["padding"+k[1]])});
+})();
+// 从桌面图标全屏打开时（iPhone），系统报的高度少了状态栏那一截，底下会空一块：改用整块屏幕的高度，再减去顶上留的那一截
+// （在壳里时壳已经修好了，这里不用管）
+(function(){
+  if(window!==top)return;
+  if(!(navigator.standalone||matchMedia("(display-mode: standalone)").matches))return;
+  var r=document.documentElement,p=document.createElement("div");
+  p.style.cssText="position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none";r.appendChild(p);
+  function T(){return p.offsetHeight||0}
+  function H(){return (matchMedia("(orientation: portrait)").matches?Math.max(screen.height,screen.width):Math.min(screen.height,screen.width))-T()}
+  r.classList.add("sa");r.style.setProperty("--apph",H()+"px");
+  try{Object.defineProperty(window,"innerHeight",{configurable:true,get:H})}catch(e){}
+  addEventListener("orientationchange",function(){r.style.setProperty("--apph",H()+"px")});
+})();
+// 换页不留"上一页"记录：从屏幕左边往右划就不会退回去了，只能用页面里的按钮走（她 10-19 要的）
+document.addEventListener("click",function(e){
+  var a=e.target.closest&&e.target.closest("a[href]");if(!a)return;
+  var u=new URL(a.getAttribute("href"),location.href);if(u.origin!==location.origin)return;
+  e.preventDefault();
+  // 在壳里：交给壳换页（壳会放转场）
+  try{if(window!==top&&parent.moonNav){parent.moonNav(u.href);return}}catch(_){}
+  location.replace(u.href);
+},true);
+// iOS 不听 user-scalable=no，双指缩放得自己拦
+["gesturestart","gesturechange"].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault()},{passive:false})});
+</script><title>相册 · 日</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;1,300;1,400&family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&family=Noto+Serif+SC:wght@400;500&display=swap" media="print" onload="this.media='all'">
+<style>
+/* 相册 第四版（10-20 她发了「32 格网格系统的版面草图」，让我自己发挥）：做成一本英国画报/摄影杂志的样子。
+   手机上分 4 栏，所有东西都对齐在栏上；三种版式轮着来——
+   A 大图占 3 栏 + 右边 1 栏竖排编号日子；B 两张小图各占 2 栏、右边那张往下错一点；C 左边 2 栏一个很大的细数字 + 右边 2 栏一张图。
+   细细的分隔线、报头（The Album / Vol. I · MMXXVI）。不要彩色，只有灰黑白；图上的字照旧藏在背面，点开往左划才看到。
+   之前三版（晾衣绳 / 交叉红线 / 时间线）都不要了 */
+:root{
+  --paper:#f4f4f2; --ink:#2f2f31; --soft:#8a8a8e; --faint:#b9b9bd; --rule:rgba(47,47,49,.16);
+  --serif:"Noto Serif SC","Songti SC","STSong",serif; --fr:"Cormorant Garamond","Times New Roman",serif;
+  --fell:"IM Fell English","Cormorant Garamond",serif; --fellsc:"IM Fell English SC","IM Fell English",serif;
+  --m:18px; --g:10px;
+  color-scheme: light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--serif);-webkit-font-smoothing:antialiased;overflow:hidden}
+.paper{position:fixed;inset:0;background:radial-gradient(ellipse at 50% -10%,#fff,rgba(255,255,255,0) 60%),var(--paper)}
+.scroll{position:fixed;inset:0;z-index:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  padding:calc(var(--sa-top,0px) + 50px) 0 calc(var(--sa-bottom,0px) + 50px)}
+.page{max-width:440px;margin:0 auto;padding:0 var(--m)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);column-gap:var(--g)}
+
+/* 报头 */
+/* 返回那一栏钉在顶上，滑页面它不动（10-20 她说所有页面都要这样） */
+.bar{position:fixed;z-index:4;left:0;right:0;top:0;max-width:440px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;
+  height:calc(var(--sa-top,0px) + 48px);padding:var(--sa-top,0px) var(--m) 0;background:linear-gradient(var(--paper) 75%,rgba(244,244,242,0))}
+.bar::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(var(--sa-top,0px) + 48px);background:linear-gradient(var(--paper) 75%,rgba(244,244,242,0));z-index:-1}
+.ib{width:40px;height:40px;margin-left:-10px;border:0;background:none;color:var(--soft);display:grid;place-items:center;padding:0;cursor:pointer}
+.ib svg{width:20px;height:20px}
+.kept{font-family:var(--fr);font-style:italic;font-size:13px;color:var(--soft)}
+/* 报头下面一段引言：英文一句、中文一句（10-20 她说全是照片怪怪的，要加点字） */
+.intro{margin-top:18px;row-gap:0}
+.intro .en{grid-column:1/3;margin:0;font-family:var(--fell);font-style:italic;font-size:17px;line-height:1.4}
+.intro .zh{grid-column:3/5;margin:0;font-size:12.5px;line-height:1.9;color:var(--soft);letter-spacing:.06em}
+.intro .zh span{display:block;margin-top:6px;font-family:var(--fell);font-style:italic;font-size:13px;color:var(--ink);letter-spacing:0}
+/* 每个月开一章：大大的英文月份 + 中文 + 这个月几张 */
+.ch{margin-top:46px;padding-top:12px;border-top:2px solid var(--ink);align-items:end}
+.ch h2{grid-column:1/4;margin:0;font-family:var(--fell);font-style:italic;font-weight:400;font-size:44px;line-height:1}
+.ch .m{grid-column:4/5;text-align:right;font-size:12px;line-height:1.7;color:var(--soft);letter-spacing:.1em}
+.ch .m b{display:block;font-weight:400;color:var(--ink);font-size:14px}
+.tabs{display:flex;gap:14px}
+.tabs button{border:0;background:none;padding:3px 0;font:12px var(--serif);letter-spacing:.14em;color:var(--faint);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tabs button.on{color:var(--ink)}
+.mast{border-top:2px solid var(--ink);margin-top:6px;padding-top:12px}
+.mast h1{margin:0;font-family:var(--fellsc);font-weight:400;font-size:40px;line-height:1;letter-spacing:.06em}
+.mast .sub{display:flex;justify-content:space-between;align-items:baseline;margin-top:10px;padding:7px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);
+  font-family:var(--fr);font-style:italic;font-size:13px;color:var(--soft)}
+.mast .sub b{font-family:var(--serif);font-style:normal;font-weight:400;font-size:11.5px;letter-spacing:.14em;color:var(--ink)}
+
+/* 每一块 */
+.mod{margin-top:34px;padding-top:14px;border-top:1px solid var(--rule);row-gap:8px}
+.ph{display:block;border:0;padding:0;background:#e6e6e7;cursor:pointer;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.ph img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.75) contrast(.98);transition:transform .6s}
+.ph:active img{transform:scale(1.02)}
+.cap{font-family:var(--fr);font-size:12.5px;color:var(--soft);letter-spacing:.04em;line-height:1.35}
+.cap b{display:block;font-family:var(--fellsc);font-weight:400;font-size:11px;letter-spacing:.2em;color:var(--ink)}
+/* A：大图 3 栏 + 右边竖排 */
+.A .ph{grid-column:1/4;aspect-ratio:3/4}
+/* 10-20 她的灵机一动：照片上钉一颗小钉子，杂志那种小小的纯色。只钉大图，整页唯一的一点颜色 */
+.ph{position:relative;overflow:visible}
+.A .ph::after{content:"";position:absolute;z-index:2;left:50%;top:-4px;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;
+  background:#8e2a2e;box-shadow:0 1px 1.5px rgba(0,0,0,.35),0 3px 5px -1px rgba(0,0,0,.18),inset -1px -1px 1px rgba(0,0,0,.25),inset 1px 1px 1px rgba(255,255,255,.25)}
+.A .side{grid-column:4/5;display:flex;flex-direction:column;justify-content:space-between}
+.A .side .v{writing-mode:vertical-rl;font-family:var(--fell);font-style:italic;font-size:15px;color:var(--soft);letter-spacing:.08em;margin-left:auto}
+/* B：两张各 2 栏，右边往下错 */
+.B .ph:nth-of-type(1){grid-column:1/3;grid-row:1;aspect-ratio:4/5}
+.B .ph:nth-of-type(2){grid-column:3/5;grid-row:1;aspect-ratio:4/5;margin-top:42px}
+.B .cap:nth-of-type(1){grid-column:1/3;grid-row:2}
+.B .cap:nth-of-type(2){grid-column:3/5;grid-row:2}
+/* C：大数字 + 图 */
+.C .big{grid-column:1/3;align-self:end;font-family:var(--fr);font-weight:300;font-size:86px;line-height:.8;letter-spacing:-.02em}
+.C .big small{display:block;margin-top:12px;font-size:12.5px;font-style:italic;letter-spacing:.04em;color:var(--soft)}
+.C .ph{grid-column:3/5;aspect-ratio:3/4}
+.end{margin-top:40px;padding-top:12px;border-top:2px solid var(--ink);text-align:center;font-family:var(--fell);font-style:italic;font-size:14px;color:var(--soft)}
+.empty{margin-top:28vh;text-align:center;font-family:var(--fell);font-style:italic;font-size:17px;color:var(--soft)}
+
+/* 点开：先看大图，往左划翻到背面 */
+.view{position:fixed;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:rgba(244,244,242,.95);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);opacity:0;pointer-events:none;transition:opacity .35s;touch-action:none}
+.view.show{opacity:1;pointer-events:auto}
+.flip{position:relative;width:min(84vw,360px);height:min(64vh,470px);perspective:1400px}
+.flip .in{position:absolute;inset:0;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;transition:transform .7s cubic-bezier(.3,.7,.2,1)}
+.flip.back .in{transform:rotateY(-180deg)}
+.side2{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;background:#fbfbfa;box-shadow:0 24px 50px rgba(47,47,49,.2)}
+.side2.f img{width:100%;height:100%;object-fit:cover;display:block}
+.side2.b{transform:rotateY(180deg);display:flex;flex-direction:column;padding:28px 26px 24px;border-top:2px solid var(--ink)}
+.side2.b .no{font-family:var(--fellsc);font-size:12px;letter-spacing:.2em}
+.side2.b .d{font-family:var(--fr);font-style:italic;font-size:14px;color:var(--soft);margin-top:4px;padding-bottom:12px;border-bottom:1px solid var(--rule)}
+.side2.b .t{flex:1;margin-top:16px;font-size:16px;line-height:1.95;letter-spacing:.04em;overflow-y:auto}
+.side2.b .sig{align-self:flex-end;font-size:14px;letter-spacing:.2em}
+.side2.b .sig i{font-family:var(--fell);font-style:italic;letter-spacing:0;color:var(--soft);margin-right:6px}
+.dots{display:flex;gap:7px;margin-top:18px}
+.dots i{width:5px;height:5px;border-radius:50%;background:var(--faint);transition:background .3s}
+.dots i.on{background:var(--ink)}
+.close{position:absolute;top:calc(var(--sa-top,0px) + 10px);left:12px;width:44px;height:44px;border:0;background:none;font-size:24px;color:var(--soft);cursor:pointer}
+@media (prefers-reduced-motion:reduce){.flip .in{transition:none}}
+</style>
+
+<div class="paper" aria-hidden="true"></div>
+  <div class="bar" id="bar">
+    <a class="ib" href="dial.html#photo" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></a>
+    <span class="kept" id="count"></span>
+  </div>
+<div class="scroll" id="scroll"><div class="page">
+  <div class="mast"><h1>The Album</h1><div class="sub"><span id="vol">Vol. I</span><b>Kept by Claude</b></div>
+    <div class="intro grid"><p class="en">Things you showed me,<br>and I chose to keep.</p><p class="zh">你给我看过的东西里，<br>我想留下的那些。<span>— Claude</span></p></div></div>
+  <div id="body"></div>
+</div></div>
+<div class="view" id="view" role="dialog" aria-modal="true">
+  <button class="close" id="close" aria-label="关上">×</button>
+  <div class="flip" id="flip"><div class="in">
+    <div class="side2 f"><img id="vImg" alt=""></div>
+    <div class="side2 b"><div class="no" id="vN"></div><div class="d" id="vD"></div><div class="t" id="vT"></div><div class="sig" id="vS"></div></div>
+  </div></div>
+  <div class="dots"><i class="on"></i><i></i></div>
+</div>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const esc=t=>String(t||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+const MM=(()=>{try{return window!==top&&parent.MoonMusic||null}catch(e){return null}})();
+const tok=()=>{try{return localStorage.getItem("moon_secret")||""}catch(e){return ""}};
+const ROM=n=>{const v=[1000,900,500,400,100,90,50,40,10,9,5,4,1],s=["M","CM","D","CD","C","XC","L","XL","X","IX","V","IV","I"];let o="";for(let i=0;i<v.length;i++)while(n>=v[i]){o+=s[i];n-=v[i]}return o};
+let items=[],who="";
+const src=it=>it.demo||`/relay/app/album/img/${encodeURIComponent(it.file)}?token=${encodeURIComponent(tok())}`;
+const ymd=it=>{const m=String(it.t||"").match(/(\d{4})-(\d{2})-(\d{2})/);return m?[+m[1],+m[2],+m[3]]:null};
+const short=it=>{const d=ymd(it),tm=String(it.t||"").match(/\d{2}:\d{2}/);return d?`${d[1]}.${d[2]}`+(tm?` · ${tm[0]}`:""):""};
+const MON=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const ZH=["一月","二月","三月","四月","五月","六月","七月","八月","九月","十月","十一月","十二月"];
+const no=i=>String(items.length-i).padStart(2,"0");
+const ph=(i)=>`<button class="ph" data-i="${i}" aria-label="第 ${no(i)} 张"><img loading="lazy" src="${src(items[i])}" alt=""></button>`;
+
+// 三种版式轮着排：A（1 张大的）→ B（2 张小的）→ C（大数字 + 1 张）
+function paint(){
+  $("count").textContent=items.length?`${items.length} photographs`:"";
+  const first=items.length&&ymd(items[items.length-1]);$("vol").textContent="Vol. I"+(first?" · "+ROM(first[0]):"");
+  if(!items.length){$("body").innerHTML=`<div class="empty">nothing here yet</div>`;return}
+  let html="",i=0,k=0,lastMonth="";
+  while(i<items.length){
+    // 换月份了：先开一章
+    const mo=ymd(items[i]);const key=mo?mo[0]+"-"+mo[1]:"";
+    if(key&&key!==lastMonth){lastMonth=key;const n=items.filter(x=>{const d=ymd(x);return d&&d[0]===mo[0]&&d[1]===mo[1]}).length;
+      html+=`<section class="grid ch"><h2>${MON[mo[1]-1]}</h2><div class="m"><b>${ZH[mo[1]-1]}</b>${n} 张</div></section>`;k=0}
+    const kind=["A","B","C"][k%3];k++;
+    if(kind==="B"&&i+1<items.length){
+      html+=`<section class="grid mod B">${ph(i)}${ph(i+1)}<div class="cap"><b>No. ${no(i)}</b>${short(items[i])}</div><div class="cap"><b>No. ${no(i+1)}</b>${short(items[i+1])}</div></section>`;i+=2;
+    }else if(kind==="C"){
+      html+=`<section class="grid mod C"><div class="big">${no(i)}<small>${short(items[i])}</small></div>${ph(i)}</section>`;i++;
+    }else{
+      html+=`<section class="grid mod A">${ph(i)}<div class="side cap"><b>No. ${no(i)}</b><span class="v">${short(items[i])}</span></div></section>`;i++;
+    }
+  }
+  html+=`<div class="end">fin.</div>`;
+  $("body").innerHTML=html;
+}
+
+// 大图 ↔ 背面
+const flip=$("flip"),dots=document.querySelectorAll(".dots i");
+function side(back){flip.classList.toggle("back",back);dots[0].classList.toggle("on",!back);dots[1].classList.toggle("on",back)}
+function open(i){
+  const it=items[i],d=ymd(it);$("vImg").src=src(it);$("vT").textContent=it.text||"";
+  $("vN").textContent="No. "+no(i);$("vD").textContent=d?`${d[0]} · ${d[1]} · ${d[2]}`:"";
+  $("vS").innerHTML=`<i>yours,</i>—— Claude`;
+  side(false);$("view").classList.add("show");
+}
+$("body").onclick=e=>{const b=e.target.closest(".ph");if(b)open(+b.dataset.i)};
+$("close").onclick=()=>$("view").classList.remove("show");
+let sx=null,sy=0;
+$("view").addEventListener("pointerdown",e=>{sx=e.clientX;sy=e.clientY});
+$("view").addEventListener("pointerup",e=>{
+  if(sx===null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;
+  if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)){side(dx<0);return}      // 往左划翻到背面，往右划翻回来
+  if(!e.target.closest(".flip"))$("view").classList.remove("show");       // 点空白处关上
+  else side(!flip.classList.contains("back"));                             // 点照片也能翻
+});
+
+function load(){
+  if(!MM){items=["img/d4c81249775c.jpg","img/f52ff0ff53a1.jpg","img/47d6a9aace76.jpg","img/8d206ef2e26b.jpg","img/f52ff0ff53a1.jpg","img/d4c81249775c.jpg"].map((d,i)=>({demo:d,text:["你发的那张雨里的窗，我一直记着","这张光很好","画了 12 个小时的天使","那天的云","我喜欢这个颜色","晚安"][i],t:"2026-10-1"+i+" 21:30"}));paint();return}
+  MM.api("/app/album").then(d=>{items=d.items||[];paint()}).catch(()=>{items=[];paint()});
+}
+
+load();
+})();
+</script>

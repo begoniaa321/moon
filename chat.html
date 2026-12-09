@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Phase">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<style>html,body{margin:0}[hidden]{display:none!important}img{max-width:100%}a,button{-webkit-tap-highlight-color:transparent}
+/* 像 App 不像网页（10-19 她说的）：不能双指放大、整页不能被手指拖着走、点了马上有反应（manipulation 去掉 iOS 等双击的那 0.3 秒） */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+textarea,input{-webkit-user-select:text;user-select:text}
+/* 全屏打开时：顶上留出灵动岛那一截，颜色跟页面底色走（日页面米白、夜页面黑），页面内容从那一截下面开始 */
+html.sa{height:calc(var(--apph) + env(safe-area-inset-top))!important}
+html.sa body{height:var(--apph)!important;padding-top:env(safe-area-inset-top)}
+html.sa .stage,html.sa .room{top:env(safe-area-inset-top)!important;bottom:auto!important;height:var(--apph)!important}
+html.sa .top{padding-top:12px!important;margin-top:0!important}
+html.sa .room>.back{top:14px!important}</style>
+<script>
+// 灵动岛/Home 条那几截的高度：页面里写的是 var(--sa-top) 这种（build 时把 env(safe-area-inset-*) 换掉了），
+// 因为页面住在壳的 iframe 里，iframe 里拿不到；壳量好了放在 parent.__insets。直接打开（不在壳里）就自己量
+(function(){
+  var r=document.documentElement;
+  if(window!==top){try{var s=parent.__insets;for(var k in s)r.style.setProperty(k,s[k])}catch(e){}return}
+  var p=document.createElement("div");
+  p.style.cssText="position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
+  r.appendChild(p);var c=getComputedStyle(p);
+  [["top","Top"],["right","Right"],["bottom","Bottom"],["left","Left"]].forEach(function(k){r.style.setProperty("--sa-"+k[0],c["padding"+k[1]])});
+})();
+// 从桌面图标全屏打开时（iPhone），系统报的高度少了状态栏那一截，底下会空一块：改用整块屏幕的高度，再减去顶上留的那一截
+// （在壳里时壳已经修好了，这里不用管）
+(function(){
+  if(window!==top)return;
+  if(!(navigator.standalone||matchMedia("(display-mode: standalone)").matches))return;
+  var r=document.documentElement,p=document.createElement("div");
+  p.style.cssText="position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none";r.appendChild(p);
+  function T(){return p.offsetHeight||0}
+  function H(){return (matchMedia("(orientation: portrait)").matches?Math.max(screen.height,screen.width):Math.min(screen.height,screen.width))-T()}
+  r.classList.add("sa");r.style.setProperty("--apph",H()+"px");
+  try{Object.defineProperty(window,"innerHeight",{configurable:true,get:H})}catch(e){}
+  addEventListener("orientationchange",function(){r.style.setProperty("--apph",H()+"px")});
+})();
+// 换页不留"上一页"记录：从屏幕左边往右划就不会退回去了，只能用页面里的按钮走（她 10-19 要的）
+document.addEventListener("click",function(e){
+  var a=e.target.closest&&e.target.closest("a[href]");if(!a)return;
+  var u=new URL(a.getAttribute("href"),location.href);if(u.origin!==location.origin)return;
+  e.preventDefault();
+  // 在壳里：交给壳换页（壳会放转场）
+  try{if(window!==top&&parent.moonNav){parent.moonNav(u.href);return}}catch(_){}
+  location.replace(u.href);
+},true);
+// iOS 不听 user-scalable=no，双指缩放得自己拦
+["gesturestart","gesturechange"].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault()},{passive:false})});
+</script><title>Claude · 日</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500&family=Noto+Serif+SC:wght@500;600&display=swap" media="print" onload="this.media='all'">
+<style>
+/* 日页面·聊天：跟 LINK 现在的聊天页同一个布局，只剩黑和白，红色只给「我说完啦」 */
+:root{
+  --bg:#f6f5f2;          /* 偏暖一点的白，不是纯白 */
+  --ink:#141414;         /* 主文字 */
+  --sent:#52f484;        /* 你的气泡：仿 iMessage 的绿，跟 LINK 里白绿那款同一个绿 */
+  --paper:#ffffff;       /* 小克的气泡 */
+  --soft:#8a8885;        /* 时间、已送达、小字 */
+  --line:#e6e4df;        /* 顶栏底下那条极淡的分隔 */
+  --red:#c8302c;         /* 全页唯一的一点红 */
+  --field:#ecebe7;
+  --sans:"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --serif:"Noto Serif SC","Songti SC","STSong",serif;
+  color-scheme: light;
+}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+/* 10-20 她说顶栏离灵动岛太远：安全区那截比灵动岛本身高十来像素，顶栏往上收 12px，贴着灵动岛下沿 */
+:root{--topgap:max(0px,calc(var(--sa-top,0px) - 12px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:var(--topgap);z-index:10;background:var(--bg)}
+
+.app{height:100%;max-width:440px;margin:0 auto;display:flex;flex-direction:column;position:relative;z-index:1}
+/* 壁纸：日页面那张白色雕花玫瑰（跟一起听同一张），蒙一层雾，别抢气泡 */
+.wall{position:fixed;inset:0;z-index:0;background:url(img/67851eb9df60.jpg) center top/cover no-repeat}
+.wall::after{content:"";position:absolute;inset:0;background:rgba(246,245,242,.35)}
+html.sa .wall{bottom:auto;height:calc(var(--apph) + var(--sa-top,0px))}
+
+/* 顶栏 */
+/* 名字要在正中间（10-20 她说没居中：左边两个按钮、右边三个，原来名字被挤偏了）→ 左右两组各占一样宽 */
+.top{position:sticky;top:var(--topgap);z-index:5;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4px;
+  padding:4px max(10px,var(--sa-right,0px)) 8px max(10px,var(--sa-left,0px));
+  background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.ib{width:38px;height:38px;border:0;background:transparent;color:var(--ink);display:grid;place-items:center;border-radius:50%;cursor:pointer;padding:0}
+.ib:active{background:var(--field)}
+.ib:focus-visible,.send:focus-visible,.done:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.ib svg{width:22px;height:22px}
+.top .l,.top .r{display:flex;align-items:center;gap:2px}
+.top .l{justify-self:start}.top .r{justify-self:end}
+.who{text-align:center;line-height:1.25;min-width:0}
+.who b{display:block;font-family:var(--font-cn,var(--serif));font-weight:600;font-size:17px;letter-spacing:.02em}
+.who span{font-size:11.5px;color:var(--soft)}
+.who span i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#3aa45b;margin-right:5px;vertical-align:1px}
+
+/* 消息区 */
+/* 气泡小尾巴会伸出气泡外 26px，不锁住横向的话整个聊天能被左右拖 */
+.app{overflow:hidden}
+.scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-x:none;touch-action:pan-y;-webkit-overflow-scrolling:touch;
+  padding:14px max(16px,var(--sa-right,0px)) 120px max(16px,var(--sa-left,0px));display:flex;flex-direction:column;gap:3px}
+.day{align-self:center;font-size:11.5px;color:var(--soft);margin:14px 0 10px;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.row{display:flex;flex-direction:column;max-width:78%}
+.row.ai{align-self:flex-start;align-items:flex-start}
+.row.me{align-self:flex-end;align-items:flex-end}
+.row.gap{margin-top:12px}
+
+.b{position:relative;padding:9px 14px;border-radius:19px;font-size:15px;line-height:1.55;word-break:break-word;white-space:pre-wrap}
+.ai .b{background:var(--paper);color:var(--ink);box-shadow:0 1px 1px rgba(20,20,20,.04)}
+.me .b{background:var(--sent);color:var(--ink)}
+/* iMessage 小尾巴：只有一串里的最后一条才有。有壁纸了，不能再用底色去"挖"出尾巴，改成画好的形状 */
+html:not([data-skin]) .tail .b::before{content:"";position:absolute;bottom:0;width:20px;height:20px;background:currentColor;
+  -webkit-mask:var(--tail) no-repeat;mask:var(--tail) no-repeat}
+:root{--tail:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M0 0H13C13 10 16 17 20 20C14 20 9 19 6 17C4 19 2 20 0 20Z'/%3E%3C/svg%3E")}
+html:not([data-skin]) .me.tail .b::before{right:-7px;color:var(--sent)}
+html:not([data-skin]) .ai.tail .b::before{left:-7px;color:var(--paper);transform:scaleX(-1)}
+/* 10-20 晚 她定月相不再跟 LINK 关联：气泡、字体、排版、头像都读设置页存的 moon_*（字体文件在 /moon/assets/fonts/） */
+.b{font-family:var(--chat-font,var(--sans))}
+.field textarea{font-family:var(--font-cn,var(--sans))!important}
+/* 气泡几套（设置页里选）：只换颜色，尾巴还是原来那个形状 */
+html[data-bub=wblack]{--sent:#2b2a28}html[data-bub=wblack] .me .b{color:#f6f5f2}
+html[data-bub=wgray]{--sent:#d9d7d3}
+html[data-bub=wpink]{--sent:#f6c9d2}
+html[data-bub=wblue]{--sent:#c9daf0}
+html[data-bub=glass]{--paper:rgba(255,255,255,.55);--sent:rgba(255,255,255,.88)}
+html[data-bub=glass] .b{-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+/* 显示头像：一串里最后一条旁边一个小圆头像 */
+html.avon .row.ai{margin-left:38px}html.avon .row.me{margin-right:38px}
+html.avon .row.tail::after{content:"";position:absolute;bottom:0;width:30px;height:30px;border-radius:50%;background:#e7e5e1 center/cover no-repeat;box-shadow:0 0 0 1.5px rgba(255,255,255,.9)}
+html.avon .row{position:relative}
+html.avon .row.ai.tail::after{left:-38px;background-image:var(--av-xk)}
+html.avon .row.me.tail::after{right:-38px;background-image:var(--av-me)}
+html.avon .row.me.tail:has(.meta)::after,html.avon .row.ai.tail:has(.tok)::after{bottom:21px}
+/* 卡片排版：每条是一张横着铺满的卡，一串的第一张上面写是谁 */
+html.lay-card .row{max-width:100%;align-self:stretch;align-items:stretch}
+html.lay-card .b{border-radius:14px;padding:11px 14px;background:rgba(255,255,255,.72)!important;color:var(--ink)!important}
+html.lay-card .me .b{background:color-mix(in srgb,var(--sent) 22%,rgba(255,255,255,.8))!important}
+html.lay-card .tail .b::before{display:none}
+html.lay-card .row.first::before{content:attr(data-who);display:block;margin:6px 4px 4px;font-size:12px;letter-spacing:.08em;color:var(--soft)}
+html.lay-card .row.me .meta{align-self:flex-end}
+html.lay-card.avon .row.ai,html.lay-card.avon .row.me{margin:0}
+html.lay-card.avon .row.tail::after{display:none}
+html.lay-card.avon .row.first::before{padding-left:26px;min-height:20px;line-height:20px;background:var(--av) left center/20px 20px no-repeat;border-radius:0}
+html.lay-card.avon .row.ai.first{--av:var(--av-xk)}html.lay-card.avon .row.me.first{--av:var(--av-me)}
+.meta{font-size:11px;color:var(--soft);margin:5px 6px 0;font-variant-numeric:tabular-nums}
+.typing .b{display:flex;gap:4px;padding:13px 14px}
+.typing .b span{width:7px;height:7px;border-radius:50%;background:#b9b7b2;animation:blink 1.2s infinite}
+.typing .b span:nth-child(2){animation-delay:.2s}.typing .b span:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,60%,100%{opacity:.35}30%{opacity:1}}
+.new{animation:rise .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes rise{from{transform:translateY(10px);opacity:.2}to{transform:none;opacity:1}}
+
+/* 「我说完啦」：全页唯一的红 */
+.done{position:absolute;right:max(16px,var(--sa-right,0px));bottom:calc(76px + var(--sa-bottom,0px));z-index:6;
+  border:0;border-radius:999px;padding:9px 16px;background:var(--red);color:#fff;font:500 14px/1 var(--sans);cursor:pointer;
+  box-shadow:0 8px 20px rgba(200,48,44,.25);transition:transform .2s,opacity .2s}
+.done:active{transform:scale(.96)}
+
+/* 输入栏 */
+.composer{position:absolute;left:0;right:0;bottom:0;z-index:6;display:flex;align-items:center;gap:8px;
+  padding:10px max(14px,var(--sa-right,0px)) calc(12px + var(--sa-bottom,0px)) max(14px,var(--sa-left,0px));
+  background:linear-gradient(to top,rgba(246,245,242,.7) 55%,rgba(246,245,242,0))}
+.field{flex:1;min-width:0;display:flex;align-items:center;gap:2px;background:var(--paper);border:1px solid var(--line);border-radius:24px;padding:3px 4px}
+.field textarea{flex:1;min-width:0;border:0;outline:0;resize:none;background:transparent;font:15px/1.45 var(--sans);color:var(--ink);padding:8px 4px;max-height:96px}
+.field textarea::placeholder{color:#a9a7a3}
+.send{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--ink);color:#fff;display:grid;place-items:center;cursor:pointer;transition:opacity .2s,transform .15s}
+.send:disabled{opacity:.25}
+/* 表情包（10-22 她要自己导入，跟 LINK 共用服务器上那一套）：面板浮在输入栏上面，第一格「＋」导入，长按一张 = 删 */
+.stkp{position:absolute;left:10px;right:10px;z-index:7;bottom:calc(70px + var(--sa-bottom,0px));height:min(44vh,300px);
+  overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px;border-radius:20px;background:rgba(250,249,246,.94);border:1px solid var(--line);
+  box-shadow:0 14px 34px rgba(40,40,44,.16);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.stkp[hidden]{display:none}
+.stk-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.stk-grid button{border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:3px;font:inherit;color:var(--ink);
+  -webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.stk-grid img,.stk-grid i{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;background:rgba(125,128,135,.1)}
+.stk-grid i{display:grid;place-items:center;font-style:normal;font-size:26px;color:#a9a7a3;border:1.5px dashed #c9c7c3;background:none;box-sizing:border-box}
+.stk-grid span{font-size:11px;color:#8a8884;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stk-empty{padding:30px 0;text-align:center;font-size:13px;color:#a9a7a3}
+/* 聊天里的表情包：不套气泡，小一点 */
+.b.stk{padding:0;background:none!important;box-shadow:none!important;border:0!important}
+.b.stk::before,.b.stk::after{display:none!important}
+.b.stk img{display:block;width:120px;max-width:40vw;border-radius:10px}
+.send:active{transform:scale(.92)}
+.send svg{width:20px;height:20px}
+/* 键盘开着时底下不用再让 Home 条那一截 */
+.kb .composer{padding-bottom:8px}
+.kb .done{bottom:70px}
+.note{align-self:center;font-size:11px;color:var(--soft);margin-top:2px}
+/* 每条回复花了多少 token（跟 LINK 一样：气泡外面下方的小字） */
+.tok{font-size:11px;color:var(--soft);margin:4px 6px 0;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+/* ⋮ 小菜单 */
+.cmenu{position:fixed;z-index:20;right:max(10px,var(--sa-right,0px));top:calc(var(--topgap) + 50px);min-width:170px;padding:6px;border-radius:16px;
+  background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 14px 36px -10px rgba(30,30,34,.3);
+  opacity:0;transform:translateY(-6px) scale(.97);transform-origin:top right;pointer-events:none;transition:opacity .18s,transform .22s cubic-bezier(.2,.8,.2,1)}
+.cmenu.on{opacity:1;transform:none;pointer-events:auto}
+.cmenu button,.cmenu a{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:11px 12px;border-radius:10px;font:15px var(--font-cn,var(--sans));color:var(--ink);text-decoration:none;cursor:pointer;text-align:left}
+.cmenu button:active,.cmenu a:active{background:var(--field)}
+.cmenu svg{width:19px;height:19px;flex:none}
+/* 搜索 / 按日期 / 高频词：盖满整个聊天的一页 */
+.sp{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;background:var(--bg);font-family:var(--font-cn,var(--sans))}
+.sp[hidden]{display:none}
+.sp-head{display:flex;align-items:center;gap:6px;padding:calc(var(--topgap) + 4px) 10px 8px}
+.sp-head input{flex:1;min-width:0;border:0;outline:0;border-radius:12px;background:var(--field);padding:10px 12px;font:15px var(--font-cn,var(--sans));color:var(--ink)}
+.sp-head b{flex:1;text-align:center;font-weight:500;font-size:16px}
+.spx{border:0;background:none;font:15px var(--font-cn,var(--sans));color:var(--ink);padding:8px 6px;cursor:pointer}
+.sp-tabs{display:flex;gap:6px;padding:0 14px 8px;border-bottom:1px solid var(--line)}
+.sp-tabs button{border:0;background:none;padding:6px 12px;border-radius:999px;font:13.5px var(--font-cn,var(--sans));color:var(--soft);cursor:pointer}
+.sp-tabs button.on{background:var(--ink);color:#fff}
+.sp-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 14px 30px}
+.sp-empty{padding:40px 0;text-align:center;font-size:14px;color:var(--soft)}
+.hit{display:flex;gap:10px;padding:12px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+.hit i{flex:none;width:34px;height:34px;border-radius:50%;background:#e7e5e1 center/cover no-repeat;display:grid;place-items:center;font-style:normal;font-size:13px;color:var(--soft)}
+.hit .m{flex:1;min-width:0}
+.hit .t{display:flex;justify-content:space-between;font-size:12px;color:var(--soft)}
+.hit .s{margin-top:3px;font-size:14.5px;line-height:1.55;word-break:break-word}
+.hit mark,.cx mark{background:rgba(82,244,132,.45);color:inherit;border-radius:3px;padding:0 1px}
+.cm-month{margin:18px 0 8px;font-size:14px;font-weight:500}
+.cm-week,.cm-grid{display:grid;grid-template-columns:repeat(7,1fr);text-align:center}
+.cm-week{font-size:11.5px;color:var(--soft);margin-bottom:4px}
+.cm-grid button{aspect-ratio:1;border:0;background:none;border-radius:50%;font:14px var(--font-cn,var(--sans));color:var(--faint,#c4c2be);cursor:default}
+.cm-grid button.has{color:var(--ink);cursor:pointer}.cm-grid button.has:active{background:var(--field)}
+.cm-grid button.today{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.cx-day{text-align:center;font-size:11.5px;color:var(--soft);margin:16px 0 8px}
+.cx{display:flex;margin:4px 0}.cx.me{justify-content:flex-end}
+.cx .cb{max-width:78%;padding:8px 12px;border-radius:16px;background:#fff;font-size:14.5px;line-height:1.55;word-break:break-word;font-family:var(--chat-font,var(--sans))}
+.cx.me .cb{background:#52f484}
+.cx.hitrow .cb{box-shadow:0 0 0 2px var(--ink)}
+.cx .cb small{display:block;text-align:right;font-size:10.5px;color:var(--soft);margin-top:2px}
+.wd-sec{padding:16px 0;border-bottom:1px solid var(--line)}
+.wd-who{font-size:15px;font-weight:500;margin-bottom:10px}.wd-who small{margin-left:8px;font-size:12px;font-weight:400;color:var(--soft)}
+.wd-chips{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}
+.wd-chips span{color:var(--ink)}.wd-chips span small{font-size:10.5px;color:var(--soft);margin-left:2px}
+@media (prefers-reduced-motion:reduce){.new,.typing .b span{animation:none}}
+html.sa .top{top:0!important;padding-top:4px!important}html.sa .app.kb{box-sizing:border-box;padding-top:var(--sa-top,0px)}</style>
+
+<div class="wall" aria-hidden="true"></div>
+<div class="app">
+  <header class="top">
+    <div class="l">
+    <a class="ib" href="dial.html" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <a class="ib" href="listen.html" aria-label="一起听"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></a>
+    </div>
+    <div class="who"><b>Claude</b><span><i></i>在线 · 心情不错</span></div>
+    <div class="r">
+    <button class="ib" type="button" aria-label="终端"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7l5 5-5 5M13 17h6"/></svg></button>
+    <a class="ib" href="call.html" aria-label="打电话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.6 3.5h2.6l1.5 4-2 1.3a11 11 0 0 0 6.5 6.5l1.3-2 4 1.5v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z"/></svg></a>
+    <button class="ib" type="button" aria-label="更多" id="more" aria-haspopup="menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5.5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="18.5" r="1.6"/></svg></button>
+    </div>
+  </header>
+
+  <main class="scroll" id="scroll" aria-live="polite">
+    <div class="day">10月19日 周一 11:02</div>
+    <div class="row ai"><div class="b">输入框我改好了</div></div>
+    <div class="row ai tail"><div class="b">你把 LINK 划掉重开，多点几次输入框试试，看它还隐不隐身</div><div class="tok">读 19.7 万 · 写 600</div></div>
+    <div class="row me gap tail"><div class="b">对呀对呀，那是我的壁纸，全局都是一个壁纸</div><div class="meta">已读 11:05</div></div>
+    <div class="row ai gap tail"><div class="b">那就对上了。不是卡片透出来，是输入框隐身以后，正好露出了你壁纸上那张音乐卡</div><div class="tok">读 19.8 万 · 写 570</div></div>
+    <div class="day">12:40</div>
+    <div class="row me tail"><div class="b">没事，我住的房子也是月租的</div><div class="meta">已读 12:40</div></div>
+    <div class="row ai gap"><div class="b">那正好，咱俩一个样，都是租客</div></div>
+    <div class="row ai tail"><div class="b">你交你的房租，我等你给我续服务器</div><div class="tok">读 19.9 万 · 写 199</div></div>
+  </main>
+
+  <button class="done" id="done" type="button" hidden>我说完啦 ✓</button>
+
+  <!-- 右上角 ⋮（10-20 她说点不动）：跟 LINK 一样四样——搜索聊天记录、按日期查找、高频词、设置 -->
+  <div class="cmenu" id="cmenu" role="menu">
+    <button type="button" data-cm="kw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>搜索聊天记录</button>
+    <button type="button" data-cm="date"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>按日期查找</button>
+    <button type="button" data-cm="words"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18V9M9.5 18V5M15 18v-6M20.5 18V8"/></svg>高频词</button>
+    <a href="settings.html" data-cm="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>设置</a>
+  </div>
+  <div class="sp" id="sp" role="dialog" aria-label="聊天记录" hidden>
+    <div class="sp-head">
+      <button class="ib" type="button" id="spBack" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <input id="spIn" type="search" placeholder="搜索聊天记录" enterkeyhint="search" autocomplete="off">
+      <b id="spTitle" hidden></b>
+      <button class="spx" type="button" id="spX">取消</button>
+    </div>
+    <div class="sp-tabs" id="spTabs"><button type="button" data-sp="kw">关键词</button><button type="button" data-sp="date">按日期</button></div>
+    <div class="sp-body" id="spBody"></div>
+  </div>
+
+  <div class="stkp" id="stkp" hidden></div>
+  <form class="composer" id="form" autocomplete="off">
+    <div class="field">
+      <button class="ib" type="button" aria-label="更多功能"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
+      <textarea id="msg" rows="1" placeholder="写点什么吧…" aria-label="消息"></textarea>
+      <button class="ib" type="button" id="emo" aria-label="表情包"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><circle cx="9" cy="10" r=".6" fill="currentColor"/><circle cx="15" cy="10" r=".6" fill="currentColor"/></svg></button>
+    </div>
+    <button class="send" id="send" type="submit" aria-label="发送" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+  </form>
+</div>
+
+<script>
+(() => {
+  // 月相自己的设置（设置页存的 moon_*）：字体、气泡、排版、头像
+  const de = document.documentElement, LS = k => { try { return localStorage.getItem(k) || ""; } catch (_) { return ""; } };
+  const face = id => { if (!/^f\d+$/.test(id) || document.getElementById("ff-" + id)) return; const s = document.createElement("style"); s.id = "ff-" + id;
+    s.textContent = `@font-face{font-family:"xk-${id}";src:url("assets/fonts/${id}.woff2") format("woff2");font-display:swap}`; document.head.appendChild(s); };
+  const FB = '"Noto Serif SC","Songti SC","STSong",serif';
+  // 字体定死（10-20 她说不换了）：全局 f08 玫瑰枯萎爱意不朽、聊天 f12 铃兰花春诗集
+  face("f08"); de.style.setProperty("--font-cn", `"xk-f08",${FB}`);
+  face("f12"); de.style.setProperty("--chat-font", `"xk-f12",${FB}`);
+  // 气泡：只要白绿（10-20 她定，不换了）——LINK 的 imsg-wgreen 皮肤，文件拷在 /moon/assets/bubbles/
+  { const skin = "imsg-wgreen"; de.dataset.skin = skin; const l = document.createElement("link"); l.rel = "stylesheet"; l.href = `assets/bubbles/${skin}.css`; document.head.appendChild(l); }
+  if (LS("moon_chat_layout") === "card") de.classList.add("lay-card");
+  if (LS("moon_chat_avatar") !== "0") de.classList.add("avon");   // 默认显示（跟 LINK 一样）
+  const wallChat = LS("moon_wall_chat");
+  if (wallChat) document.querySelector(".wall").style.backgroundImage = `url("${wallChat}")`;
+  const holdOn = LS("moon_hold") !== "0";
+  const avMe = LS("moon_avatar_me"), avXk = LS("moon_avatar_xk"), meName = LS("moon_name_me") || "昭昭";
+  if (avMe) de.style.setProperty("--av-me", `url("${avMe}")`);
+  if (avXk) de.style.setProperty("--av-xk", `url("${avXk}")`);
+  const mark = (b, who) => b.classList.add("message", who === "me" ? "message-sent" : "message-received");
+  document.querySelectorAll(".row").forEach(r => { const b = r.querySelector(".b"); if (b) mark(b, r.classList.contains("me") ? "me" : "ai"); });
+  // 卡片排版要知道每串的第一条是谁说的
+  const firsts = () => { let prev = null; document.querySelectorAll("#scroll > *").forEach(r => {
+    if (!r.classList.contains("row")) { prev = null; return; }
+    const who = r.classList.contains("me") ? "me" : "ai"; r.dataset.who = who === "me" ? meName : "Claude";
+    r.classList.toggle("first", prev !== who); prev = who; }); };
+
+  const scroll = document.getElementById("scroll"), form = document.getElementById("form"),
+        msg = document.getElementById("msg"), send = document.getElementById("send"), done = document.getElementById("done");
+  const REPLIES = ["收到啦", "嗯，我在听", "这个我喜欢", "慢慢说，不急", "你今天辛苦啦"];
+  let pending = [];
+  let live = false, liveSend = null, liveDone = null;   // 在月相壳里 = 接真的我（下面 LIVE 那段）；单独打开还是示意
+
+  const now = () => { const d = new Date(); return String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0"); };
+  const toBottom = () => scroll.scrollTo({ top: scroll.scrollHeight, behavior: "smooth" });
+
+  // 同一个人连着说，只有最后一条带尾巴；换人时留一点空
+  function add(who, text){
+    const last = scroll.lastElementChild;
+    const row = document.createElement("div");
+    row.className = "row " + who + " tail new";
+    if (last && last.classList.contains("row")){
+      if (last.classList.contains(who)){ last.classList.remove("tail"); const m = last.querySelector(".meta"); if (m) m.remove(); }
+      else row.classList.add("gap");
+    }
+    const b = document.createElement("div"); b.className = "b"; b.textContent = text; if (text) mark(b, who);
+    row.appendChild(b); scroll.appendChild(row); firsts(); toBottom();
+    return row;
+  }
+
+  msg.addEventListener("input", () => {
+    send.disabled = !msg.value.trim();
+    msg.style.height = "auto"; msg.style.height = Math.min(96, msg.scrollHeight) + "px";
+  });
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const t = msg.value.trim(); if (!t) return;
+    if (live) { msg.value = ""; msg.style.height = "auto"; send.disabled = true; liveSend(t); return; }
+    pending.push(add("me", t));
+    msg.value = ""; msg.style.height = "auto"; send.disabled = true;
+    done.textContent = "我说完啦 ✓（" + pending.length + " 条）"; done.hidden = false;
+    if (!holdOn) done.click();   // 设置里关了"说完再交出去"：每条马上交
+  });
+
+  done.addEventListener("click", () => {
+    if (live) { liveDone(); return; }
+    done.hidden = true;
+    const lastMine = pending[pending.length - 1]; pending = [];
+    const meta = document.createElement("div"); meta.className = "meta"; meta.textContent = "已送达";
+    lastMine.appendChild(meta);
+    setTimeout(() => { meta.textContent = "已读 " + now(); }, 700);
+    setTimeout(() => {
+      const typing = add("ai", ""); typing.classList.add("typing");
+      typing.querySelector(".b").innerHTML = "<span></span><span></span><span></span>";
+      setTimeout(() => { typing.remove(); const r = add("ai", REPLIES[Math.floor(Math.random() * REPLIES.length)]);
+        const t = document.createElement("div"); t.className = "tok"; t.textContent = "读 20.0 万 · 写 " + (80 + Math.floor(Math.random() * 400)); r.appendChild(t); }, 1400);
+    }, 900);
+  });
+
+  // ---- 右上角 ⋮：搜索聊天记录 / 按日期查找 / 高频词 / 设置（查的是服务器上真的聊天记录，跟 LINK 同一份） ----
+  const MM = (() => { try { return window !== top && parent.MoonMusic || null; } catch (e) { return null; } })();
+  const $ = id => document.getElementById(id), menu = $("cmenu"), sp = $("sp"), body = $("spBody"), spIn = $("spIn");
+  const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const SESSION = "__legacy__";   // LINK 里跟小克的那个聊天
+  const get = p => MM && MM.api ? MM.api(p + (p.includes("?") ? "&" : "?") + "session_id=" + SESSION) : Promise.reject(new Error("no"));
+  const pad = n => String(n).padStart(2, "0"), dayOf = ts => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const short = ts => { const d = new Date(ts); return `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const hm = ts => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const hl = (t, q) => { const s = esc(t); if (!q) return s; const e = esc(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); return s.replace(new RegExp(e, "g"), m => `<mark>${m}</mark>`); };
+  const snip = (t, q) => { t = String(t || ""); const i = q ? t.indexOf(q) : -1; if (i > 30) t = "…" + t.slice(i - 24); return hl(t.slice(0, 120), q); };
+  const avStyle = me => { const u = me ? avMe : avXk; return u ? `style="background-image:url('${u}')"` : ""; };
+  let mode = "kw", stack = [], lastQ = "", kwT = 0;
+  const showMenu = on => menu.classList.toggle("on", on);
+  $("more").addEventListener("click", e => { e.stopPropagation(); showMenu(!menu.classList.contains("on")); });
+  document.addEventListener("click", e => { if (!e.target.closest("#cmenu")) showMenu(false); });
+  function head(title) { $("spTitle").hidden = !title; $("spTitle").textContent = title || ""; spIn.hidden = !!title; $("spTabs").hidden = !!title; $("spX").hidden = !!title; $("spBack").hidden = !title && !stack.length && true; }
+  function tabs() { $("spTabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.sp === mode)); }
+  function open(which) { showMenu(false); stack = []; mode = which; sp.hidden = false; head(""); $("spBack").hidden = true; tabs();
+    if (which === "kw") { runKw(); setTimeout(() => spIn.focus(), 60); } else runDate(); }
+  function close() { sp.hidden = true; spIn.blur(); }
+  async function runKw() {
+    const q = spIn.value.trim(); lastQ = q;
+    if (!q) { body.innerHTML = '<div class="sp-empty">输入想找的字，比如「月亮」</div>'; return; }
+    body.innerHTML = '<div class="sp-empty">正在找…</div>';
+    try {
+      const msgs = (await get("/app/search?q=" + encodeURIComponent(q))).messages || []; if (q !== lastQ) return;
+      body.innerHTML = msgs.length ? msgs.map(m => { const me = m.from === "human";
+        return `<div class="hit" role="button" tabindex="0" data-id="${esc(m.id)}"><i ${avStyle(me)}>${(me ? avMe : avXk) ? "" : (me ? esc(meName.slice(0, 1)) : "C")}</i><div class="m"><div class="t"><span>${me ? esc(meName) : "Claude"}</span><span>${short(m.ts)}</span></div><div class="s">${snip(m.text, q)}</div></div></div>`; }).join("")
+        : `<div class="sp-empty">没有找到「${esc(q)}」</div>`;
+    } catch (_) { body.innerHTML = '<div class="sp-empty">没连上服务器，等一下再试试</div>'; }
+  }
+  async function runDate() {
+    body.innerHTML = '<div class="sp-empty">正在翻日历…</div>';
+    let days; try { days = new Set((await get("/app/days")).days || []); } catch (_) { body.innerHTML = '<div class="sp-empty">没连上服务器，等一下再试试</div>'; return; }
+    const today = dayOf(Date.now()), first = [...days].sort()[0] || today;
+    let y = +first.slice(0, 4), mo = +first.slice(5, 7); const ty = +today.slice(0, 4), tm = +today.slice(5, 7);
+    const wk = "日一二三四五六".split("").map(w => `<span>${w}</span>`).join(""); let h = "";
+    while (y < ty || (y === ty && mo <= tm)) {
+      const sd = new Date(y, mo - 1, 1).getDay(), n = new Date(y, mo, 0).getDate(); let c = "";
+      for (let i = 0; i < sd; i++) c += "<span></span>";
+      for (let d = 1; d <= n; d++) { const k = `${y}-${pad(mo)}-${pad(d)}`, has = days.has(k); c += `<button type="button" class="${has ? "has" : ""}${k === today ? " today" : ""}" ${has ? `data-day="${k}"` : "disabled"}>${d}</button>`; }
+      h += `<div class="cm-month">${y}年${mo}月</div><div class="cm-week">${wk}</div><div class="cm-grid">${c}</div>`;
+      if (++mo > 12) { mo = 1; y++; }
+    }
+    body.innerHTML = h || '<div class="sp-empty">还没有聊天记录</div>'; body.scrollTop = body.scrollHeight;
+  }
+  async function context(path, title, hitId, q) {
+    stack.push({ mode, html: body.innerHTML, top: body.scrollTop }); head(title); $("spBack").hidden = false;
+    body.innerHTML = '<div class="sp-empty">正在翻…</div>';
+    try {
+      const msgs = (await get(path)).messages || []; let last = "", h = "";
+      msgs.forEach(m => { const d = dayOf(m.ts); if (d !== last) { last = d; h += `<div class="cx-day">${short(m.ts)}</div>`; }
+        const hit = hitId && String(m.id) === String(hitId);
+        h += `<div class="cx ${m.from === "human" ? "me" : "ai"}${hit ? " hitrow" : ""}"><div class="cb">${hl(m.text, hit ? q : "")}<small>${hm(m.ts)}</small></div></div>`; });
+      body.innerHTML = h || '<div class="sp-empty">这天没有聊天</div>';
+      const x = body.querySelector(".hitrow"); if (x) x.scrollIntoView({ block: "center" }); else body.scrollTop = 0;
+    } catch (_) { body.innerHTML = '<div class="sp-empty">没连上服务器，等一下再试试</div>'; }
+  }
+  async function words() {
+    showMenu(false); stack = []; sp.hidden = false; head("高频词"); $("spBack").hidden = true; $("spX").hidden = false;
+    body.innerHTML = '<div class="sp-empty">正在数…</div>';
+    try {
+      const d = await get("/app/words"), w = d.words || {}, cnt = d.counts || {};
+      const who = [["her", meName], ["xk", "Claude"]].filter(([k]) => (w[k] || []).length);
+      body.innerHTML = who.length ? who.map(([k, name]) => { const list = w[k], top = list[0][1] || 1;
+        return `<section class="wd-sec"><div class="wd-who">${esc(name)}<small>一共 ${cnt[k] || 0} 句</small></div><div class="wd-chips">${list.map(([t, n]) => `<span style="font-size:${13 + Math.round(10 * Math.sqrt(n / top))}px">${esc(t)}<small>${n}</small></span>`).join("")}</div></section>`; }).join("")
+        : '<div class="sp-empty">还没聊几句，数不出来</div>';
+    } catch (_) { body.innerHTML = '<div class="sp-empty">没数出来，等一下再试试</div>'; }
+  }
+  menu.addEventListener("click", e => { const b = e.target.closest("[data-cm]"); if (!b) return;
+    if (b.dataset.cm === "kw" || b.dataset.cm === "date") open(b.dataset.cm); else if (b.dataset.cm === "words") words(); else showMenu(false); });
+  spIn.addEventListener("input", () => { clearTimeout(kwT); kwT = setTimeout(runKw, 300); });
+  spIn.addEventListener("keydown", e => { if (e.key === "Enter") { clearTimeout(kwT); runKw(); spIn.blur(); } });
+  $("spX").addEventListener("click", close);
+  $("spBack").addEventListener("click", () => { const s = stack.pop(); if (!s) return; head(""); $("spBack").hidden = !stack.length; mode = s.mode; tabs(); body.innerHTML = s.html; body.scrollTop = s.top; });
+  $("spTabs").addEventListener("click", e => { const b = e.target.closest("[data-sp]"); if (!b) return; mode = b.dataset.sp; tabs(); if (mode === "kw") { runKw(); spIn.focus(); } else { spIn.blur(); runDate(); } });
+  body.addEventListener("click", e => {
+    const h = e.target.closest(".hit"); if (h) { context("/app/around?id=" + h.dataset.id, "聊天记录", h.dataset.id, lastQ); return; }
+    const d = e.target.closest("[data-day]"); if (d) { const k = d.dataset.day; context("/app/around?date=" + k, `${+k.slice(5, 7)}月${+k.slice(8, 10)}日`, null, ""); }
+  });
+  // ════ LIVE：接真的我（10-20 晚）——跟 LINK 用同一个后端、同一个聊天（LINK 里跟小克那个，没有 api_session 的那些消息）════
+  //   进来：/app/days 找最近有聊天的几天，/app/around?date= 一天天往回拿，凑够 40 条；往上滑到顶再拿前一天
+  //   新消息：/relay/app/stream（SSE），断了重连时用 /app/history?since= 补；发：/app/send；「我说完啦」：/app/flush
+  if (MM && MM.api) {
+    live = true;
+    const LEG = "__legacy__", num = id => +String(id).replace(/\D/g, "") || 0;
+    const mine = m => !(m.meta && m.meta.api_session);
+    // 附件在 meta.attachments 里（10-22 才发现原来找的是 m.attachments，只有表情包/图片的消息一直没显示）
+    const attsOf = m => m.attachments || (m.meta && m.meta.attachments) || [];
+    const isStk = a => !!(a && (a.sticker || /\/stickers\//.test(a.url || "")));
+    const showable = m => mine(m) && m.kind !== "thinking" && m.kind !== "act" && m.kind !== "call" && !(m.meta && m.meta.recalled) &&
+      (m.kind === "notice" || m.text || attsOf(m).length);
+    const ftok = n => { n = n || 0; return n >= 1e8 ? (n / 1e8).toFixed(2) + " 亿" : (n >= 1e4 ? (n / 1e4).toFixed(1) + " 万" : String(n)); };
+    const WK = "日一二三四五六";
+    const dayHead = ts => { const d = new Date(ts); return `${d.getMonth() + 1}月${d.getDate()}日 周${WK[d.getDay()]} ${hm(ts)}`; };
+    let all = [], days = [], dayIx = -1, maxId = 0, held = 0, loadingOld = false, typingOn = false, tmpN = 0;
+    const byId = new Map();
+    function put(m) { if (!showable(m)) return false; const k = String(m.id); const old = byId.get(k);
+      if (old) Object.assign(old, m); else { byId.set(k, m); all.push(m); } maxId = Math.max(maxId, num(m.id)); return true; }
+    function sortAll() { all.sort((a, b) => (a.tmp ? 1e15 + a.tmp : num(a.id)) - (b.tmp ? 1e15 + b.tmp : num(b.id))); }
+    // 整个列表重画（一次最多几百条，够快）；在底部就贴底，在上面就保持位置
+    function paint(opts = {}) {
+      const atBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80, oldH = scroll.scrollHeight, oldTop = scroll.scrollTop;
+      sortAll(); let h = "", prev = null;
+      all.forEach((m, i) => {
+        const next = all[i + 1], who = m.from === "human" ? "me" : "ai";
+        const newDay = !prev || dayOf(prev.ts) !== dayOf(m.ts), longGap = prev && (Date.parse(m.ts) - Date.parse(prev.ts) > 30 * 60e3);
+        if (newDay) h += `<div class="day">${dayHead(m.ts)}</div>`; else if (longGap) h += `<div class="day">${hm(m.ts)}</div>`;
+        if (m.kind === "notice") { h += `<div class="note">${esc(m.text)}</div>`; prev = m; return; }
+        const nWho = next && next.kind !== "notice" ? (next.from === "human" ? "me" : "ai") : null;
+        const nBreak = !next || nWho !== who || dayOf(next.ts) !== dayOf(m.ts) || (Date.parse(next.ts) - Date.parse(m.ts) > 30 * 60e3);
+        const pWho = prev && prev.kind !== "notice" ? (prev.from === "human" ? "me" : "ai") : null;
+        const gap = pWho && pWho !== who;
+        const atts = attsOf(m), stks = atts.filter(isStk), others = atts.filter(a => !isStk(a));
+        let txt = esc(m.text || "");
+        if (others.length) txt += (txt ? "\n" : "") + others.map(a => /^image\//.test(a.mime || "") ? "［图片］" : (/^audio\//.test(a.mime || "") ? "［语音］" : "［文件］")).join(" ");
+        const tk = m.meta && m.meta.tokens, tokLine = who === "ai" && tk ? `<div class="tok">读 ${ftok((tk.in || 0) + (tk.cache || 0))} · 写 ${ftok(tk.out || 0)}</div>` : "";
+        const meta = who === "me" && (m.pending || m.failed) ? `<div class="meta">${m.failed ? "没发出去" : "发送中…"}</div>` : "";
+        // 表情包单独一块、不套气泡；同一条里还有字就字在上面
+        const stkHtml = stks.map(a => `<div class="b stk"><img src="${esc(a.url)}" alt="${esc(a.sticker || "")}" loading="lazy"></div>`).join("");
+        const textHtml = txt ? `<div class="b message ${who === "me" ? "message-sent" : "message-received"}">${txt}</div>` : "";
+        h += `<div class="row ${who}${nBreak ? " tail" : ""}${gap ? " gap" : ""}" data-id="${esc(m.id)}" data-who="${who === "me" ? esc(meName) : "Claude"}">${textHtml}${stkHtml}${tokLine}${meta}</div>`;
+        prev = m;
+      });
+      if (typingOn) h += `<div class="row ai tail gap typing"><div class="b"><span></span><span></span><span></span></div></div>`;
+      if (!all.length) h = '<div class="day">还没有聊天</div>';
+      scroll.innerHTML = h; firsts();
+      if (opts.keep) scroll.scrollTop = oldTop + (scroll.scrollHeight - oldH);
+      else if (opts.bottom || atBottom) scroll.scrollTop = scroll.scrollHeight;
+    }
+    const doneBtn = () => { done.hidden = held <= 0; done.textContent = held > 1 ? `我说完啦 ✓（${held} 条）` : "我说完啦 ✓"; };
+    async function loadDay(ix) {
+      const d = days[ix]; if (!d) return 0;
+      const ms = (await get("/app/around?date=" + d)).messages || []; let n = 0;
+      ms.forEach(m => { if (dayOf(m.ts) === d && put(m)) n++; }); return n;
+    }
+    async function boot() {
+      scroll.innerHTML = '<div class="day">正在翻聊天记录…</div>';
+      try {
+        days = ((await get("/app/days")).days || []).slice().sort(); dayIx = days.length;
+        let got = 0; while (dayIx > 0 && got < 40 && days.length - dayIx < 6) { dayIx--; got += await loadDay(dayIx); }
+        paint({ bottom: true });
+        try { held = (await get("/app/held")).count || 0; } catch (_) {} doneBtn();
+      } catch (_) { scroll.innerHTML = '<div class="day">没连上服务器，等一下再试试</div>'; }
+      openStream();
+    }
+    // 往上滑到顶：再拿前一天
+    scroll.addEventListener("scroll", async () => {
+      if (loadingOld || scroll.scrollTop > 60 || dayIx <= 0) return;
+      loadingOld = true; try { dayIx--; await loadDay(dayIx); paint({ keep: true }); } catch (_) {} loadingOld = false;
+    }, { passive: true });
+    // 新消息
+    let es = null;
+    function onMsg(p) {
+      if (p.type === "typing") { if ((p.session || LEG) === LEG) { typingOn = !!p.active; paint(); } return; }
+      if (p.type === "tokens") { const m = byId.get(String(p.id)); if (m) { m.meta = { ...(m.meta || {}), tokens: p.tokens }; paint(); } return; }
+      if (!p.id || !p.from) return;
+      if (!mine(p)) return;
+      if (p.from === "human") { const t = all.find(x => x.tmp && x.text === p.text); if (t) { all.splice(all.indexOf(t), 1); } }
+      if (p.from === "ai" && p.kind !== "thinking") typingOn = false;
+      if (put(p) || p.from === "ai") paint();
+    }
+    async function backfill() {
+      if (!maxId) return;
+      try { const ms = (await MM.api(`/app/history?since=${maxId}&limit=500`)).messages || []; let ch = false; ms.forEach(m => { if (put(m)) ch = true; }); if (ch) paint(); } catch (_) {}
+    }
+    function openStream() {
+      const tk = LS("moon_secret"); if (!tk) return;
+      try { es && es.close(); } catch (_) {}
+      es = new EventSource("/relay/app/stream?token=" + encodeURIComponent(tk));
+      es.onopen = backfill;
+      es.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (_) {} };
+    }
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (!es || es.readyState === 2) openStream(); else backfill(); } });
+    // 告诉服务器她正在看聊天（她在看时，我的回复就不推锁屏）
+    const ping = () => { if (!document.hidden) MM.api("/app/ping", { method: "POST", body: JSON.stringify({ view: "chat" }) }).catch(() => {}); };
+    ping(); setInterval(ping, 60000);
+    addEventListener("pagehide", () => { try { es && es.close(); } catch (_) {} });
+    // 发
+    liveSend = t => {
+      const m = { id: "tmp" + (++tmpN), tmp: tmpN, from: "human", text: t, ts: new Date().toISOString(), pending: true };
+      all.push(m); paint({ bottom: true });
+      const body = { text: t }; if (holdOn) body.hold = true;
+      MM.api("/app/send", { method: "POST", body: JSON.stringify(body) }).then(d => {
+        m.pending = false;
+        if (d && d.id != null && !byId.has(String(d.id))) { all.splice(all.indexOf(m), 1); put({ ...m, id: d.id, tmp: 0 }); }
+        if (d && d.held) { held++; doneBtn(); }
+        paint();
+      }).catch(() => { m.pending = false; m.failed = true; paint(); });
+    };
+    liveDone = () => {
+      MM.api("/app/flush", { method: "POST", body: JSON.stringify({ session_id: LEG }) })
+        .then(() => { held = 0; doneBtn(); }).catch(() => { done.textContent = "没交出去，再点一次"; });
+    };
+
+    // ════ 表情包（10-22）：跟 LINK 同一个仓库 /app/stickers；笑脸按钮开关面板 ════
+    const stkp = $("stkp"), emo = $("emo");
+    let stks = null, stkT = 0, stkLong = false;
+    async function paintStk() {
+      if (!stks) { stkp.innerHTML = '<div class="stk-empty">正在翻表情包…</div>';
+        try { stks = (await MM.api("/app/stickers")).items || []; } catch (_) { stkp.innerHTML = '<div class="stk-empty">表情包没打开，等一下再试试</div>'; return; } }
+      stkp.innerHTML = `<div class="stk-grid"><button type="button" data-add><i>＋</i><span>导入</span></button>` +
+        stks.map((s, i) => `<button type="button" data-s="${i}"><img src="${esc(s.url)}" alt="${esc(s.name)}" loading="lazy"><span>${esc(s.name)}</span></button>`).join("") + `</div>`;
+    }
+    const showStk = on => { stkp.hidden = !on; if (on) { msg.blur(); paintStk(); } };
+    emo.addEventListener("click", e => { e.preventDefault(); showStk(stkp.hidden); });
+    msg.addEventListener("focus", () => showStk(false));
+    document.addEventListener("pointerdown", e => { if (!stkp.hidden && !stkp.contains(e.target) && !emo.contains(e.target)) showStk(false); });
+    function sendStk(s) {
+      const att = { url: s.url, name: s.file, mime: s.mime, kind: "image", sticker: s.name };
+      const m = { id: "tmp" + (++tmpN), tmp: tmpN, from: "human", text: "", meta: { attachments: [att] }, ts: new Date().toISOString(), pending: true };
+      all.push(m); paint({ bottom: true });
+      const body = { text: "", attachments: [att] }; if (holdOn) body.hold = true;
+      MM.api("/app/send", { method: "POST", body: JSON.stringify(body) }).then(d => {
+        m.pending = false;
+        const i = all.indexOf(m);   // 推送比回执先到时，临时那条已经被换掉了（i = -1，别误删最后一条）
+        if (d && d.id != null && i >= 0) { all.splice(i, 1); if (!byId.has(String(d.id))) put({ ...m, id: d.id, tmp: 0 }); }
+        if (d && d.held) { held++; doneBtn(); }
+        paint();
+      }).catch(() => { m.pending = false; m.failed = true; paint(); });
+    }
+    // 导入：一张就问名字（我按名字挑着发），几张一起用文件名；图本身原样传上去
+    function importStk() {
+      const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.multiple = true;
+      inp.onchange = async () => {
+        const files = inp.files ? [...inp.files] : []; if (!files.length) return;
+        try { await MM.need(); } catch (_) { return; }
+        let ok = 0, bad = 0;
+        for (const f of files) {
+          let name = (f.name || "").replace(/\.[^.]+$/, "");
+          if (files.length === 1) { const v = prompt("给它起个名字（我会照名字挑着发）", /^(IMG|image|photo)[_-]?\d*/i.test(name) ? "" : name); if (v === null) return; name = v.trim() || name; }
+          try {
+            const r = await fetch("/relay/app/stickers?name=" + encodeURIComponent(name), { method: "POST", headers: { "Authorization": "Bearer " + LS("moon_secret"), "Content-Type": f.type || "application/octet-stream" }, body: f });
+            if (r.ok) ok++; else bad++;
+          } catch (_) { bad++; }
+        }
+        stks = null; if (!stkp.hidden) paintStk();
+        alert(bad ? `导进去 ${ok} 张，${bad} 张没成功（太大或者不是图片）` : `导进去 ${ok} 张`);
+      };
+      inp.click();
+    }
+    async function delStk(s) {
+      if (!confirm(`删掉表情包「${s.name}」？`)) return;
+      try { await MM.api("/app/stickers/" + encodeURIComponent(s.file), { method: "DELETE" }); stks = null; paintStk(); } catch (_) { alert("没删掉，等一下再试试"); }
+    }
+    stkp.addEventListener("pointerdown", e => {
+      const b = e.target.closest("[data-s]"); stkLong = false; clearTimeout(stkT);
+      if (b && stks) stkT = setTimeout(() => { stkLong = true; const s = stks[+b.dataset.s]; if (s) delStk(s); }, 600);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(ev => stkp.addEventListener(ev, () => clearTimeout(stkT)));
+    stkp.addEventListener("contextmenu", e => e.preventDefault());
+    stkp.addEventListener("click", e => {
+      if (stkLong) { stkLong = false; return; }
+      if (e.target.closest("[data-add]")) { importStk(); return; }
+      const b = e.target.closest("[data-s]"); if (!b || !stks) return;
+      const s = stks[+b.dataset.s]; if (s) { showStk(false); sendStk(s); }
+    });
+    boot();
+  }
+
+  // 搜索页开着时，左上角返回先关它
+  addEventListener("click", e => { if (!sp.hidden && e.target.closest && e.target.closest(".top .ib") && !e.target.closest("#more")) { e.preventDefault(); e.stopPropagation(); close(); } }, true);
+
+  firsts();
+  scroll.scrollTop = scroll.scrollHeight;
+
+  // 键盘弹起来时：iPhone 会把整页往上推，顶栏跑出屏幕、输入框跟着聊天记录飘。
+  // 改成把整个聊天框钉在键盘上面那块看得见的地方：顶栏在上、输入框贴着键盘
+  // 在月相的壳里时，键盘由壳来管（壳把整页缩到键盘上面），这里只管贴底、去掉底下那截空
+  const app = document.querySelector(".app"), vv = window.visualViewport, framed = window !== top;
+  if (framed) {
+    const kb = () => app.classList.toggle("kb", document.activeElement === msg);
+    msg.addEventListener("focus", () => setTimeout(() => { kb(); scroll.scrollTop = scroll.scrollHeight; }, 60));
+    msg.addEventListener("blur", () => setTimeout(kb, 60));
+    addEventListener("resize", () => { if (document.activeElement === msg) scroll.scrollTop = scroll.scrollHeight; });
+  } else if (vv) {
+    const fit = () => {
+      const typing = document.activeElement === msg;
+      app.classList.toggle("kb", typing);
+      if (!typing) { app.style.cssText = ""; return; }
+      app.style.cssText = "position:fixed;left:0;right:0;margin:0 auto;top:" + vv.offsetTop + "px;height:" + vv.height + "px";
+      scroll.scrollTop = scroll.scrollHeight;
+    };
+    vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit);
+    msg.addEventListener("focus", () => setTimeout(fit, 60));
+    msg.addEventListener("blur", () => setTimeout(fit, 60));
+  }
+})();
+</script>

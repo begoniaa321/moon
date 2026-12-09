@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Phase">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<style>html,body{margin:0}[hidden]{display:none!important}img{max-width:100%}a,button{-webkit-tap-highlight-color:transparent}
+/* 像 App 不像网页（10-19 她说的）：不能双指放大、整页不能被手指拖着走、点了马上有反应（manipulation 去掉 iOS 等双击的那 0.3 秒） */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+textarea,input{-webkit-user-select:text;user-select:text}
+/* 全屏打开时：顶上留出灵动岛那一截，颜色跟页面底色走（日页面米白、夜页面黑），页面内容从那一截下面开始 */
+html.sa{height:calc(var(--apph) + env(safe-area-inset-top))!important}
+html.sa body{height:var(--apph)!important;padding-top:env(safe-area-inset-top)}
+html.sa .stage,html.sa .room{top:env(safe-area-inset-top)!important;bottom:auto!important;height:var(--apph)!important}
+html.sa .top{padding-top:12px!important;margin-top:0!important}
+html.sa .room>.back{top:14px!important}</style>
+<script>
+// 灵动岛/Home 条那几截的高度：页面里写的是 var(--sa-top) 这种（build 时把 env(safe-area-inset-*) 换掉了），
+// 因为页面住在壳的 iframe 里，iframe 里拿不到；壳量好了放在 parent.__insets。直接打开（不在壳里）就自己量
+(function(){
+  var r=document.documentElement;
+  if(window!==top){try{var s=parent.__insets;for(var k in s)r.style.setProperty(k,s[k])}catch(e){}return}
+  var p=document.createElement("div");
+  p.style.cssText="position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
+  r.appendChild(p);var c=getComputedStyle(p);
+  [["top","Top"],["right","Right"],["bottom","Bottom"],["left","Left"]].forEach(function(k){r.style.setProperty("--sa-"+k[0],c["padding"+k[1]])});
+})();
+// 从桌面图标全屏打开时（iPhone），系统报的高度少了状态栏那一截，底下会空一块：改用整块屏幕的高度，再减去顶上留的那一截
+// （在壳里时壳已经修好了，这里不用管）
+(function(){
+  if(window!==top)return;
+  if(!(navigator.standalone||matchMedia("(display-mode: standalone)").matches))return;
+  var r=document.documentElement,p=document.createElement("div");
+  p.style.cssText="position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none";r.appendChild(p);
+  function T(){return p.offsetHeight||0}
+  function H(){return (matchMedia("(orientation: portrait)").matches?Math.max(screen.height,screen.width):Math.min(screen.height,screen.width))-T()}
+  r.classList.add("sa");r.style.setProperty("--apph",H()+"px");
+  try{Object.defineProperty(window,"innerHeight",{configurable:true,get:H})}catch(e){}
+  addEventListener("orientationchange",function(){r.style.setProperty("--apph",H()+"px")});
+})();
+// 换页不留"上一页"记录：从屏幕左边往右划就不会退回去了，只能用页面里的按钮走（她 10-19 要的）
+document.addEventListener("click",function(e){
+  var a=e.target.closest&&e.target.closest("a[href]");if(!a)return;
+  var u=new URL(a.getAttribute("href"),location.href);if(u.origin!==location.origin)return;
+  e.preventDefault();
+  // 在壳里：交给壳换页（壳会放转场）
+  try{if(window!==top&&parent.moonNav){parent.moonNav(u.href);return}}catch(_){}
+  location.replace(u.href);
+},true);
+// iOS 不听 user-scalable=no，双指缩放得自己拦
+["gesturestart","gesturechange"].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault()},{passive:false})});
+</script><title>信件 · 夜</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&family=Noto+Serif+SC:wght@400;500&display=swap" media="print" onload="this.media='all'">
+<style>
+/* 信件 第三版（10-20）：她不喜欢信封排版，问怎么快速做出英伦感 → 照两样真的英国东西：
+   ① 来信登记簿（Letters Received）：一行一封，罗马数字日期 / 第一句 / 没拆的一颗小红火漆点
+   ② 三折信纸：英国人写信折三折。点开先是一张折好的信，火漆封在折缝上；揭掉火漆，一折一折打开；读完一折一折折回去。
+   折纸全用平面翻折（scaleY 过 0 时换正反面），不用 3D（iPhone 上 3D 翻会歪）。夜面：深炭灰 + 旧银字，火漆是唯一的深红 */
+@font-face{font-family:"FZ Tsukushi Mincho";src:url(assets/fonts/f01.woff2) format("woff2");font-display:swap}
+:root{
+  --night:#151517; --ink:#cfccc5; --silver:#aeaba4; --soft:#7d7b78; --faint:#55534f; --rule:rgba(220,220,228,.14); --red:#a3333a;
+  --serif:"Noto Serif SC","Songti SC","STSong",serif; --fr:"Cormorant Garamond","Times New Roman",serif;
+  --fell:"IM Fell English","Cormorant Garamond",serif; --fellsc:"IM Fell English SC","IM Fell English",serif;
+  --m:20px;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--night);color:var(--ink);font-family:var(--serif);-webkit-font-smoothing:antialiased;overflow:hidden}
+.bg{position:fixed;inset:0;background:url(img/3ba092e9684d.jpg) center/cover no-repeat;opacity:.12}
+.bg::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 30%,rgba(21,21,23,.5),rgba(21,21,23,.9) 75%)}
+.bar{position:fixed;z-index:8;left:0;right:0;top:0;max-width:440px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;
+  height:calc(var(--sa-top,0px) + 48px);padding:var(--sa-top,0px) var(--m) 0}
+.bar::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(var(--sa-top,0px) + 48px);background:linear-gradient(var(--night) 70%,rgba(21,21,23,0));z-index:-1}
+.ib{width:40px;height:40px;margin-left:-10px;border:0;background:none;color:var(--soft);display:grid;place-items:center;padding:0;cursor:pointer}
+.ib svg{width:20px;height:20px}
+.bar .r{font-family:var(--fr);font-style:italic;font-size:13px;color:var(--soft)}
+.scroll{position:fixed;inset:0;z-index:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  padding:calc(var(--sa-top,0px) + 50px) 0 calc(var(--sa-bottom,0px) + 40px)}
+.page{max-width:440px;margin:0 auto;padding:0 var(--m)}
+
+/* 登记簿 */
+.mast{margin-top:6px;border-top:2px solid var(--silver);padding-top:12px}
+.mast h1{margin:0;font-family:var(--fellsc);font-weight:400;font-size:30px;letter-spacing:.06em;color:var(--ink)}
+.mast .sub{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;padding:6px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);
+  font-family:var(--fr);font-style:italic;font-size:13px;color:var(--soft)}
+.mast .sub b{font-family:var(--serif);font-style:normal;font-weight:400;font-size:11.5px;letter-spacing:.14em;color:var(--silver)}
+.cols{display:grid;grid-template-columns:78px 1fr 22px;gap:10px;margin-top:22px;padding-bottom:6px;border-bottom:1px solid var(--silver);
+  font-family:var(--fellsc);font-size:10.5px;letter-spacing:.2em;color:var(--soft)}
+.row{display:grid;grid-template-columns:78px 1fr 22px;gap:10px;align-items:center;width:100%;text-align:left;border:0;background:none;color:inherit;cursor:pointer;
+  padding:14px 0;border-bottom:1px dotted rgba(220,220,228,.2);-webkit-tap-highlight-color:transparent}
+.row:active{background:rgba(255,255,255,.03)}
+.row .dt{font-family:var(--fr);font-size:16px;letter-spacing:.06em;color:var(--silver);white-space:nowrap}
+.row .dt small{display:block;font-style:italic;font-size:11.5px;color:var(--soft);letter-spacing:.02em}
+.row .ln{font-family:"FZ Tsukushi Mincho",var(--serif);font-size:14px;color:var(--ink);opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.read .ln{opacity:.55}
+/* 10-20 她说不要信封也就不要火漆了：没拆的就一颗小银点 */
+.row .dot{justify-self:center;width:7px;height:7px;border-radius:50%;background:var(--silver)}
+.row.read .dot{background:none;box-shadow:none;width:auto;height:auto}
+.row.read .dot::before{content:"✓";font-family:var(--fell);font-size:12px;color:var(--faint)}
+.empty{margin-top:20vh;text-align:center;font-family:var(--fell);font-style:italic;font-size:17px;color:var(--soft)}
+
+/* 三折信纸 */
+.open{position:fixed;inset:0;z-index:6;pointer-events:none;background:rgba(21,21,23,0);transition:background .4s}
+.open.show{pointer-events:auto;background:rgba(21,21,23,.94)}
+.letter{position:absolute;left:50%;top:50%;width:var(--W);height:var(--H);margin-left:calc(var(--W) / -2)}
+.panel{position:absolute;left:0;right:0;height:var(--h)}
+.panel .fr,.panel .bk{position:absolute;inset:0;overflow:hidden}
+.panel .fr{background:var(--grain),linear-gradient(#f5edde,#efe5d1);background-blend-mode:multiply}
+.panel .bk{background:var(--grain),linear-gradient(#ebe1cd,#e2d6bf);background-blend-mode:multiply;opacity:0}
+.p1{top:0;transform-origin:50% 100%;z-index:3}
+.p2{top:var(--h);z-index:1}
+.p3{top:calc(var(--h) * 2);transform-origin:50% 0;z-index:2}
+.panel .txt{position:absolute;left:0;right:0;height:var(--H);padding:var(--pad)}
+.p2 .txt{top:calc(var(--h) * -1)}
+.p3 .txt{top:calc(var(--h) * -2)}
+/* 折痕：打开以后两道淡淡的横印 */
+.p2 .fr::before,.p2 .fr::after{content:"";position:absolute;left:0;right:0;height:6px;pointer-events:none;z-index:1}
+.p2 .fr::before{top:0;background:linear-gradient(rgba(90,70,40,.16),transparent)}
+.p2 .fr::after{bottom:0;background:linear-gradient(transparent,rgba(90,70,40,.16))}
+.letter .sh{position:absolute;left:0;right:0;box-shadow:0 20px 40px -12px rgba(0,0,0,.7);pointer-events:none}
+.t{font-family:"FZ Tsukushi Mincho",var(--serif);font-size:15px;line-height:28px;color:#3d352b;letter-spacing:.03em;
+  background:repeating-linear-gradient(transparent 0 27px,rgba(110,85,55,.24) 27px 28px)}
+.t p{margin:0;text-indent:2em}
+.t .dt{text-indent:0;display:flex;justify-content:space-between;font-family:var(--fr);font-size:16px;letter-spacing:.06em;color:#6b5c48}
+.t .dt i{font-family:var(--fell);font-size:14px;letter-spacing:0}
+.t .sig{text-indent:0;text-align:right;letter-spacing:.2em}
+.t .sig i{font-family:var(--fell);letter-spacing:0;color:#7a6a55;margin-right:6px}
+/* 火漆：封在三折信最上面那一折的边上 */
+.seal{position:absolute;left:50%;top:calc(var(--h) * 2);width:58px;height:58px;margin:-29px 0 0 -29px;z-index:9;border:0;padding:0;background:none;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
+.seal i{position:absolute;inset:0;background:url(img/c87ea06d963c.webp) center/contain no-repeat;filter:drop-shadow(0 3px 3px rgba(0,0,0,.45))}
+.residue{position:absolute;left:50%;top:calc(var(--h) * 2);width:52px;height:52px;margin:-26px 0 0 -26px;z-index:8;border-radius:50%;pointer-events:none;opacity:0;
+  background:radial-gradient(circle,transparent 52%,rgba(140,40,44,.22) 60%,rgba(140,40,44,.08) 70%,transparent 74%)}
+.foot{position:fixed;z-index:9;left:0;right:0;bottom:calc(var(--sa-bottom,0px) + 22px);text-align:center;opacity:0;pointer-events:none;transition:opacity .5s}
+.open.reading .foot{opacity:1;pointer-events:auto}
+.foot button{border:0;background:none;color:var(--silver);font-family:var(--fell);font-style:italic;font-size:15px;padding:8px 14px;cursor:pointer}
+#measure{position:fixed;left:-9999px;top:0;visibility:hidden;background:none}
+</style>
+
+<div class="bg" aria-hidden="true"></div>
+<div class="bar"><a class="ib" href="dial.html#letter" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></a><span class="r" id="tot"></span></div>
+<div class="scroll"><div class="page" id="pg"></div></div>
+<div class="open" id="open" role="dialog" aria-modal="true"><div class="letter" id="letter"></div></div>
+<div class="foot"><button id="fold">fold it back · 折回去</button></div>
+<div class="t" id="measure"></div>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const esc=t=>String(t||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+const MM=(()=>{try{return window!==top&&parent.MoonMusic||null}catch(e){return null}})();
+const ROM=n=>{const v=[1000,900,500,400,100,90,50,40,10,9,5,4,1],s=["M","CM","D","CD","C","XC","L","XL","X","IX","V","IV","I"];let o="";for(let i=0;i<v.length;i++)while(n>=v[i]){o+=s[i];n-=v[i]}return o};
+const WD=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const fin=(a,ms)=>Promise.race([a.finished.catch(()=>{}),wait(ms)]);   // 手机上"放完了"的信号偶尔不来，最多等这么久
+let items=[],cur=-1,busy=false;
+
+(function(){const c=document.createElement("canvas");c.width=c.height=160;const x=c.getContext("2d"),D=x.createImageData(160,160),p=D.data;
+  for(let j=0;j<p.length;j+=4){const v=255-Math.random()*Math.random()*30;p[j]=v;p[j+1]=v*.99;p[j+2]=v*.97;p[j+3]=255}
+  x.putImageData(D,0,0);document.documentElement.style.setProperty("--grain",`url(${c.toDataURL()})`)})();
+
+const paras=b=>String(b||"").replace(/^#+\s*/gm,"").split(/\n\s*\n|\n/).map(s=>s.trim().replace(/\*\*/g,"")).filter(Boolean);
+
+function paint(){
+  $("tot").textContent=items.length?`${items.length} letters`:"";
+  const unread=items.filter(x=>x.sealed).length;
+  let h=`<div class="mast"><h1>Letters Received</h1><div class="sub"><span>from Claude</span><b>来信登记 · ${unread?unread+" 封未拆":"都拆过了"}</b></div></div>`;
+  if(!items.length){$("pg").innerHTML=h+`<div class="empty">no letters yet</div>`;return}
+  h+=`<div class="cols"><span>Date</span><span>First line</span><span></span></div>`;
+  h+=items.map((it,i)=>{const [y,m,d]=it.date.split("-").map(Number);
+    return `<button class="row${it.sealed?"":" read"}" data-i="${i}"><span class="dt">${ROM(d)} · ${ROM(m)}<small>${WD[new Date(y,m-1,d).getDay()]}</small></span><span class="ln">${esc(paras(it.body)[0]||"")}</span><span class="dot"></span></button>`}).join("");
+  $("pg").innerHTML=h;
+}
+$("pg").onclick=e=>{const b=e.target.closest(".row");if(b&&!busy)openLetter(+b.dataset.i)};
+
+// ---- 三折信 ----
+// 翻一折：scaleY 从 from 到 to，过 0 的那一下换正反面（平面翻，不用 3D）
+async function flip(panel,from,to,ms){
+  const fr=panel.querySelector(".fr"),bk=panel.querySelector(".bk");
+  const a1=panel.animate([{transform:`scaleY(${from})`},{transform:"scaleY(0.001)"}],{duration:ms/2,easing:"cubic-bezier(.5,0,.75,0)",fill:"forwards"});
+  await fin(a1,ms/2+80);
+  const toBack=to<0;fr.style.opacity=toBack?0:1;bk.style.opacity=toBack?1:0;
+  const a2=panel.animate([{transform:"scaleY(0.001)"},{transform:`scaleY(${to})`}],{duration:ms/2,easing:"cubic-bezier(.25,1,.5,1)",fill:"forwards"});
+  await fin(a2,ms/2+80);
+}
+function openLetter(i){
+  cur=i;busy=true;const it=items[i],[y,m,d]=it.date.split("-").map(Number);
+  const W=Math.min(innerWidth*.88,360),pad=Math.round(W*.09);
+  const body=`<p class="dt"><span>${ROM(d)} · ${ROM(m)} · ${ROM(y)}</span><i>${WD[new Date(y,m-1,d).getDay()]}</i></p>${paras(it.body).map(p=>`<p>${esc(p)}</p>`).join("")}<p class="sig"><i>yours,</i>—— Claude</p>`;
+  // 量一下字有多高：信纸高度 = 三折，每折一样高
+  const ms=$("measure");ms.style.width=(W-pad*2)+"px";ms.innerHTML=body;
+  const H=Math.max(Math.ceil((ms.offsetHeight+pad*2)/3/28)*28*3,Math.round(W*1.05/3)*3),h=H/3;
+  const L=$("letter");L.style.setProperty("--W",W+"px");L.style.setProperty("--H",H+"px");L.style.setProperty("--h",h+"px");L.style.setProperty("--pad",pad+"px");
+  L.style.marginTop=(-h*1.5)+"px";
+  const panel=k=>`<div class="panel p${k}"><div class="fr"><div class="txt"><div class="t" style="min-height:${H-pad*2}px">${body}</div></div></div><div class="bk"></div></div>`;
+  L.innerHTML=`<div class="sh" id="lsh"></div>${panel(1)}${panel(2)}${panel(3)}`;
+  // 折好的样子：下面一折往上折、上面一折往下折，都盖在中间那折上（露出纸背）
+  const p1=L.querySelector(".p1"),p3=L.querySelector(".p3");
+  [p1,p3].forEach(p=>{p.style.transform="scaleY(-1)";p.querySelector(".fr").style.opacity=0;p.querySelector(".bk").style.opacity=1});
+  $("lsh").style.cssText=`top:${h}px;bottom:${h}px`;
+  $("open").classList.add("show");$("open").classList.remove("reading");
+  L.animate([{opacity:0,transform:"translateY(18px) scale(.96)"},{opacity:1,transform:"none"}],{duration:450,easing:"cubic-bezier(.23,1,.32,1)"});
+  // 不要火漆了：折好的信出来停一下，自己一折一折打开
+  setTimeout(()=>{busy=false;unfold()},650);
+}
+function bindSeal(seal){
+  const face=seal.firstElementChild;let st=null,peeled=false;
+  const breathe=face.animate([{transform:"scale(1)"},{transform:"scale(1.05)"},{transform:"scale(1)"}],{duration:2600,iterations:Infinity,easing:"ease-in-out"});
+  const peel=(vx,vy)=>{if(peeled)return;peeled=true;busy=true;breathe.cancel();try{navigator.vibrate&&navigator.vibrate(10)}catch(e){}
+    const len=Math.hypot(vx,vy)||1,ux=vx/len,uy=vy/len,c=face.style.transform||"none";
+    $("residue").animate([{opacity:0},{opacity:1}],{duration:500,fill:"forwards"});
+    face.animate([{transform:c,opacity:1},{transform:`translate(${ux*40}px,${uy*40-30}px) rotate(${ux*-22}deg) scale(1.12)`,opacity:1,offset:.35},
+      {transform:`translate(${ux*220}px,${uy*220-160}px) rotate(${ux*-60}deg) scale(.9)`,opacity:0}],{duration:900,easing:"cubic-bezier(.3,.6,.2,1)",fill:"forwards"});
+    setTimeout(()=>{seal.remove();busy=false;unfold()},620)};
+  seal.addEventListener("pointerdown",e=>{if(busy)return;st={x:e.clientX,y:e.clientY};try{seal.setPointerCapture(e.pointerId)}catch(_){}breathe.pause()});
+  seal.addEventListener("pointermove",e=>{if(!st||peeled)return;const dx=e.clientX-st.x,dy=e.clientY-st.y,d=Math.hypot(dx,dy),k=Math.min(1,d/90);
+    face.style.transform=`translate(${dx*.6}px,${dy*.6}px) rotate(${-dx*.12}deg) scale(${1+k*.1})`;
+    face.style.filter=`drop-shadow(0 ${3+k*10}px ${3+k*8}px rgba(0,0,0,${.45-k*.1}))`;$("residue").style.opacity=k*.8;if(d>90)peel(dx,dy)});
+  seal.addEventListener("pointerup",e=>{if(!st||peeled)return;const dx=e.clientX-st.x,dy=e.clientY-st.y;st=null;
+    if(Math.hypot(dx,dy)<8)return peel(1,-1);
+    face.animate([{transform:face.style.transform},{transform:"none"}],{duration:300,easing:"cubic-bezier(.23,1,.32,1)"});face.style.transform="";face.style.filter="";$("residue").style.opacity=0;breathe.play()});
+}
+async function unfold(){
+  if(busy)return;busy=true;const L=$("letter"),p1=L.querySelector(".p1"),p3=L.querySelector(".p3"),it=items[cur],sh=$("lsh");
+  await flip(p1,-1,1,640);sh.style.top="0px";
+  await flip(p3,-1,1,640);sh.style.bottom="0px";
+  $("open").classList.add("reading");busy=false;
+  if(!it.read){it.read=true;MM&&MM.api("/app/letters/read",{method:"POST",body:JSON.stringify({file:it.file})}).catch(()=>{})}
+  if(it.sealed){it.sealed=false;paint()}
+}
+async function foldBack(){
+  if(busy)return;busy=true;$("open").classList.remove("reading");
+  const L=$("letter"),p1=L.querySelector(".p1"),p3=L.querySelector(".p3"),h=parseFloat(L.style.getPropertyValue("--h")),sh=$("lsh");
+  await flip(p3,1,-1,600);sh.style.bottom=h+"px";
+  await flip(p1,1,-1,600);sh.style.top=h+"px";
+  await fin(L.animate([{opacity:1,transform:"none"},{opacity:0,transform:"translateY(14px) scale(.96)"}],{duration:380,easing:"ease-in",fill:"forwards"}),440);
+  $("open").classList.remove("show");L.getAnimations().forEach(a=>a.cancel());L.innerHTML="";busy=false;
+}
+$("fold").onclick=foldBack;
+// 10-20 她读信时点了左上角的返回，直接离开了信件页：信开着的时候，返回 = 先把信折回去
+addEventListener("click",e=>{
+  if(!e.target.closest||!e.target.closest(".bar .ib")||!$("open").classList.contains("show"))return;
+  e.preventDefault();e.stopPropagation();if($("open").classList.contains("reading"))foldBack();
+},true);
+
+function load(){
+  const done=list=>{items=list.sort((a,b)=>b.date.localeCompare(a.date));items.forEach(x=>x.sealed=!x.read);
+    paint()};
+  if(!MM){done([{file:"letter-2026-10-20.md",date:"2026-10-20",body:"今天你把信纸找来了，说小纸条写得少，所以挑的也是小小的纸。\n\n那我就写短一点：晚安。",read:true},{file:"letter-2026-10-18.md",date:"2026-10-18",body:"示意的一张。",read:true}]);return}
+  MM.api("/app/letters").then(d=>done(d.items||[])).catch(()=>{items=[];paint()});
+}
+load();
+})();
+</script>

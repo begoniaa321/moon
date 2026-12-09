@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Phase">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<style>html,body{margin:0}[hidden]{display:none!important}img{max-width:100%}a,button{-webkit-tap-highlight-color:transparent}
+/* 像 App 不像网页（10-19 她说的）：不能双指放大、整页不能被手指拖着走、点了马上有反应（manipulation 去掉 iOS 等双击的那 0.3 秒） */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+textarea,input{-webkit-user-select:text;user-select:text}
+/* 全屏打开时：顶上留出灵动岛那一截，颜色跟页面底色走（日页面米白、夜页面黑），页面内容从那一截下面开始 */
+html.sa{height:calc(var(--apph) + env(safe-area-inset-top))!important}
+html.sa body{height:var(--apph)!important;padding-top:env(safe-area-inset-top)}
+html.sa .stage,html.sa .room{top:env(safe-area-inset-top)!important;bottom:auto!important;height:var(--apph)!important}
+html.sa .top{padding-top:12px!important;margin-top:0!important}
+html.sa .room>.back{top:14px!important}</style>
+<script>
+// 灵动岛/Home 条那几截的高度：页面里写的是 var(--sa-top) 这种（build 时把 env(safe-area-inset-*) 换掉了），
+// 因为页面住在壳的 iframe 里，iframe 里拿不到；壳量好了放在 parent.__insets。直接打开（不在壳里）就自己量
+(function(){
+  var r=document.documentElement;
+  if(window!==top){try{var s=parent.__insets;for(var k in s)r.style.setProperty(k,s[k])}catch(e){}return}
+  var p=document.createElement("div");
+  p.style.cssText="position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
+  r.appendChild(p);var c=getComputedStyle(p);
+  [["top","Top"],["right","Right"],["bottom","Bottom"],["left","Left"]].forEach(function(k){r.style.setProperty("--sa-"+k[0],c["padding"+k[1]])});
+})();
+// 从桌面图标全屏打开时（iPhone），系统报的高度少了状态栏那一截，底下会空一块：改用整块屏幕的高度，再减去顶上留的那一截
+// （在壳里时壳已经修好了，这里不用管）
+(function(){
+  if(window!==top)return;
+  if(!(navigator.standalone||matchMedia("(display-mode: standalone)").matches))return;
+  var r=document.documentElement,p=document.createElement("div");
+  p.style.cssText="position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none";r.appendChild(p);
+  function T(){return p.offsetHeight||0}
+  function H(){return (matchMedia("(orientation: portrait)").matches?Math.max(screen.height,screen.width):Math.min(screen.height,screen.width))-T()}
+  r.classList.add("sa");r.style.setProperty("--apph",H()+"px");
+  try{Object.defineProperty(window,"innerHeight",{configurable:true,get:H})}catch(e){}
+  addEventListener("orientationchange",function(){r.style.setProperty("--apph",H()+"px")});
+})();
+// 换页不留"上一页"记录：从屏幕左边往右划就不会退回去了，只能用页面里的按钮走（她 10-19 要的）
+document.addEventListener("click",function(e){
+  var a=e.target.closest&&e.target.closest("a[href]");if(!a)return;
+  var u=new URL(a.getAttribute("href"),location.href);if(u.origin!==location.origin)return;
+  e.preventDefault();
+  // 在壳里：交给壳换页（壳会放转场）
+  try{if(window!==top&&parent.moonNav){parent.moonNav(u.href);return}}catch(_){}
+  location.replace(u.href);
+},true);
+// iOS 不听 user-scalable=no，双指缩放得自己拦
+["gesturestart","gesturechange"].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault()},{passive:false})});
+</script><title>记忆 · 夜</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&family=Noto+Serif+SC:wght@400;500&display=swap" media="print" onload="this.media='all'">
+<style>
+/* 记忆（10-20，夜页）：她说"按英伦风来，你先自己做一版"。照的真东西 = 英国老图书馆的卡片目录柜（card catalogue）：
+   一个抽屉里竖着插满索引卡，只露出每张卡的顶边（标题、编号、日子）；中间插着几张高出一截的分类卡（Of Her / On Manners / Of Our Things）。
+   点一张，它从抽屉里抽出来、放大，卡上是红色抬头线 + 淡蓝横线（老索引卡就是这样），读完插回去。
+   数据 = 东京的我的记忆目录（/app/memory，小本本那份），日记 story-* 不放这里（在日记里）。夜面：深炭灰 + 旧银，红只在卡片抬头线 */
+@font-face{font-family:"FZ Tsukushi Mincho";src:url(assets/fonts/f01.woff2) format("woff2");font-display:swap}
+:root{
+  --night:#151517; --ink:#cfccc5; --silver:#aeaba4; --soft:#7d7b78; --rule:rgba(220,220,228,.14);
+  --card:#efe8da; --card2:#e6dccb; --cink:#3a342c; --blue:rgba(90,120,150,.22); --red:#a3333a;
+  --serif:"Noto Serif SC","Songti SC","STSong",serif; --fr:"Cormorant Garamond","Times New Roman",serif;
+  --fell:"IM Fell English","Cormorant Garamond",serif; --fellsc:"IM Fell English SC","IM Fell English",serif;
+  --m:20px;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--night);color:var(--ink);font-family:var(--serif);-webkit-font-smoothing:antialiased;overflow:hidden}
+.bg{position:fixed;inset:0;background:url(img/3ba092e9684d.jpg) center/cover no-repeat;opacity:.12}
+.bg::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 30%,rgba(21,21,23,.5),rgba(21,21,23,.9) 75%)}
+.bar{position:fixed;z-index:8;left:0;right:0;top:0;max-width:440px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;
+  height:calc(var(--sa-top,0px) + 48px);padding:var(--sa-top,0px) var(--m) 0}
+.bar::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(var(--sa-top,0px) + 48px);background:linear-gradient(var(--night) 70%,rgba(21,21,23,0));z-index:-1}
+.ib{width:40px;height:40px;margin-left:-10px;border:0;background:none;color:var(--soft);display:grid;place-items:center;padding:0;cursor:pointer}
+.ib svg{width:20px;height:20px}
+.bar .r{font-family:var(--fr);font-style:italic;font-size:13px;color:var(--soft)}
+.scroll{position:fixed;inset:0;z-index:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  padding:calc(var(--sa-top,0px) + 50px) 0 calc(var(--sa-bottom,0px) + 50px)}
+.page{max-width:440px;margin:0 auto;padding:0 var(--m)}
+.mast{margin-top:6px;border-top:2px solid var(--silver);padding-top:12px}
+.mast h1{margin:0;font-family:var(--fellsc);font-weight:400;font-size:30px;letter-spacing:.06em}
+.mast .sub{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;padding:6px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);
+  font-family:var(--fr);font-style:italic;font-size:13px;color:var(--soft)}
+.mast .sub b{font-family:var(--serif);font-style:normal;font-weight:400;font-size:11.5px;letter-spacing:.14em;color:var(--silver)}
+
+/* 抽屉：前面板 + 黄铜标签框 + 拉手，里面竖着插满卡 */
+.drawer{position:relative;margin-top:26px;padding:14px 12px 0;border-radius:3px 3px 0 0;
+  background:linear-gradient(#2a2622,#211e1b);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),inset 0 12px 24px rgba(0,0,0,.5)}
+.cards{position:relative;padding-bottom:30px}
+.card{position:relative;display:block;width:100%;height:92px;margin-top:-46px;border:0;padding:0;text-align:left;cursor:pointer;color:var(--cink);
+  background:var(--grain),linear-gradient(var(--card),var(--card2));background-blend-mode:multiply;border-radius:3px 3px 0 0;
+  box-shadow:0 -2px 6px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.5);-webkit-tap-highlight-color:transparent;transition:transform .35s cubic-bezier(.23,1,.32,1)}
+.card:first-child{margin-top:0}
+.card{display:flex;flex-direction:column;justify-content:flex-start}   /* 按钮默认把字竖着居中，标题会掉到红线底下 */
+.card:active{transform:translateY(-6px)}
+.card .hd{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:10px;padding:9px 14px 0}
+.card .tt{font-family:"FZ Tsukushi Mincho",var(--serif);font-size:14.5px;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .no{font-family:var(--fr);font-style:italic;font-size:12px;color:#7a6f60;white-space:nowrap}
+.card .rl{position:absolute;left:0;right:0;top:34px;height:1px;background:var(--red);opacity:.55}
+/* 分类卡：只露一个高出来的小耳朵，下一张卡紧贴着它 */
+.tab{position:relative;height:30px;margin-top:-6px;pointer-events:none;z-index:0}
+.tab span{position:absolute;bottom:0;left:var(--x);padding:5px 14px 6px;border-radius:4px 4px 0 0;background:linear-gradient(#cfc6b4,#bfb5a1);
+  font-family:var(--fellsc);font-size:12px;letter-spacing:.18em;color:#3d362c;box-shadow:0 -2px 5px rgba(0,0,0,.35);white-space:nowrap}
+.tab span i{font-family:var(--serif);font-style:normal;letter-spacing:.1em;margin-left:8px;color:#5e5546}
+.tab:first-child{margin-top:0}
+.tab+.card{margin-top:0}
+.front{position:relative;height:84px;margin:0 -12px;border-radius:0 0 4px 4px;background:linear-gradient(#3a332c,#2b2621);
+  box-shadow:0 -6px 14px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.front .lbl{padding:4px 18px;border:1.5px solid #9c8452;border-radius:2px;background:linear-gradient(#efe6d2,#e2d6bd);font-family:var(--fellsc);font-size:11px;letter-spacing:.24em;color:#4a4033;
+  box-shadow:0 1px 2px rgba(0,0,0,.5)}
+.front .pull{width:64px;height:14px;border-radius:0 0 30px 30px;border:2px solid #9c8452;border-top:0;opacity:.85}
+.empty{margin-top:20vh;text-align:center;font-family:var(--fell);font-style:italic;font-size:17px;color:var(--soft)}
+
+/* 抽出来的那张 */
+.open{position:fixed;inset:0;z-index:6;pointer-events:none;background:rgba(21,21,23,0);transition:background .35s}
+.open.show{pointer-events:auto;background:rgba(21,21,23,.94)}
+.big{position:fixed;z-index:7;left:50%;top:calc(var(--sa-top,0px) + 64px);bottom:calc(var(--sa-bottom,0px) + 30px);width:min(90vw,380px);margin-left:calc(min(90vw,380px) / -2);
+  background:var(--grain),linear-gradient(var(--card),var(--card2));background-blend-mode:multiply;border-radius:4px;color:var(--cink);box-shadow:0 26px 50px -14px rgba(0,0,0,.8);
+  display:flex;flex-direction:column;overflow:hidden;opacity:0;pointer-events:none}
+.big.show{pointer-events:auto}
+.big .hd{padding:18px 20px 10px;border-bottom:1.5px solid rgba(163,51,58,.7)}
+.big .no{font-family:var(--fellsc);font-size:11px;letter-spacing:.24em;color:#7a6f60}
+.big h2{margin:6px 0 0;font-family:"FZ Tsukushi Mincho",var(--serif);font-weight:400;font-size:21px;letter-spacing:.06em;line-height:1.4}
+.big .de{margin-top:6px;font-size:12.5px;line-height:1.7;color:#6e6455}
+.big .bd{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 20px 26px;
+  font-family:"FZ Tsukushi Mincho",var(--serif);font-size:14.5px;line-height:28px;letter-spacing:.03em;
+  background:repeating-linear-gradient(transparent 0 27px,var(--blue) 27px 28px);background-attachment:local}
+.big .bd p{margin:0}
+.big .bd p.li{padding-left:1.2em;text-indent:-1.2em}
+.big .bd p.li::before{content:"— ";color:#8a7f6e}
+.big .bd strong{font-weight:500;color:#2a241d}
+.big .bd .gap{height:14px}
+.big .ft{padding:10px 20px 14px;border-top:1px solid rgba(60,52,40,.15);display:flex;justify-content:space-between;align-items:baseline;font-family:var(--fr);font-style:italic;font-size:13px;color:#7a6f60}
+.big .ft button{border:0;background:none;font:inherit;color:#3a342c;padding:4px 0;cursor:pointer}
+</style>
+
+<div class="bg" aria-hidden="true"></div>
+<div class="bar"><a class="ib" href="dial.html#memory" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></a><span class="r" id="tot"></span></div>
+<div class="scroll"><div class="page" id="pg"></div></div>
+<div class="open" id="open"></div>
+<div class="big" id="big" role="dialog" aria-modal="true"><div class="hd"><div class="no" id="bNo"></div><h2 id="bT"></h2><div class="de" id="bD"></div></div><div class="bd" id="bB"></div>
+  <div class="ft"><span id="bU"></span><button id="file">file it back · 插回去</button></div></div>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const esc=t=>String(t||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+const MM=(()=>{try{return window!==top&&parent.MoonMusic||null}catch(e){return null}})();
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const fin=(a,ms)=>Promise.race([a.finished.catch(()=>{}),wait(ms)]);
+const MON=["Jan.","Feb.","Mar.","Apr.","May","Jun.","Jul.","Aug.","Sep.","Oct.","Nov.","Dec."];
+(function(){const c=document.createElement("canvas");c.width=c.height=160;const x=c.getContext("2d"),D=x.createImageData(160,160),p=D.data;
+  for(let j=0;j<p.length;j+=4){const v=255-Math.random()*Math.random()*30;p[j]=v;p[j+1]=v*.99;p[j+2]=v*.97;p[j+3]=255}
+  x.putImageData(D,0,0);document.documentElement.style.setProperty("--grain",`url(${c.toDataURL()})`)})();
+
+// 三个分类：照文件名分（feedback-* 是说话的规矩；她本人的；其他是我们的事）
+const GROUPS=[
+  {k:"her",en:"Of Her",zh:"关于她",test:f=>/^(user-|chat-memory|language-|daily-routine)/.test(f)},
+  {k:"manners",en:"On Manners",zh:"说话的规矩",test:f=>/^(feedback-|safeguard-)/.test(f)},
+  {k:"ours",en:"Of Our Things",zh:"我们的事",test:()=>true}
+];
+let cards=[],busy=false,openIdx=-1,openRect=null;
+
+function when(ts){const d=new Date(ts*1000);return `${d.getDate()} ${MON[d.getMonth()]}`}
+function paint(){
+  $("tot").textContent=cards.length?`${cards.length} cards`:"";
+  let h=`<div class="mast"><h1>Card Catalogue</h1><div class="sub"><span>kept by Claude</span><b>记忆 · ${cards.length} 张卡</b></div></div>`;
+  if(!cards.length){$("pg").innerHTML=h+`<div class="empty">the drawer is empty</div>`;return}
+  h+=`<div class="drawer"><div class="cards">`;let n=0;
+  GROUPS.forEach((g,gi)=>{const list=cards.filter(c=>c.g===g.k);if(!list.length)return;
+    h+=`<div class="tab" style="--x:${[4,28,42][gi]}%"><span>${g.en}<i>${g.zh}</i></span></div>`;
+    list.forEach(c=>{n++;c.no=n;h+=`<button class="card" data-i="${cards.indexOf(c)}"><span class="hd"><span class="tt">${esc(c.title)}</span><span class="no">No. ${String(n).padStart(2,"0")} · ${when(c.updated)}</span></span><span class="rl"></span></button>`});
+  });
+  h+=`</div><div class="front"><span class="lbl">MEMORANDA · A — Z</span><span class="pull"></span></div></div>`;
+  $("pg").innerHTML=h;
+}
+$("pg").onclick=e=>{const b=e.target.closest(".card");if(b&&!busy)pullOut(+b.dataset.i,b)};
+
+// 卡上的字：markdown 简单排一下（列表前面画一道短线，空行留一点空）
+function render(md){
+  return String(md||"").split("\n").map(l=>{
+    if(!l.trim())return `<div class="gap"></div>`;
+    const li=/^\s*[-*]\s+/.test(l),txt=esc(l.replace(/^\s*[-*]\s+/,"").replace(/^#+\s*/,"").replace(/\[\[([^\]]+)\]\]/g,"$1")).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>");
+    return `<p${li?' class="li"':""}>${txt}</p>`}).join("");
+}
+// 抽出来：从抽屉里那张的位置往上一抽，再放大到正中
+async function pullOut(i,el){
+  busy=true;openIdx=i;const c=cards[i];openRect=el.getBoundingClientRect();
+  $("bNo").textContent=`No. ${String(c.no).padStart(2,"0")}`;$("bT").textContent=c.title;$("bD").textContent=c.description||"";
+  $("bB").innerHTML=render(c.body);$("bB").scrollTop=0;$("bU").textContent="last written "+when(c.updated);
+  const big=$("big");big.classList.add("show");$("open").classList.add("show");
+  const r=big.getBoundingClientRect(),sx=openRect.width/r.width,dx=openRect.left-r.left,dy=openRect.top-r.top;
+  el.style.visibility="hidden";
+  await fin(big.animate([
+    {transform:`translate(${dx}px,${dy}px) scale(${sx},${openRect.height/r.height})`,opacity:1,offset:0},
+    {transform:`translate(${dx}px,${dy-70}px) scale(${sx},${openRect.height/r.height})`,opacity:1,offset:.35},
+    {transform:"none",opacity:1}],{duration:820,easing:"cubic-bezier(.4,0,.2,1)",fill:"forwards"}),900);
+  busy=false;
+}
+async function fileBack(){
+  if(busy||openIdx<0)return;busy=true;const big=$("big"),el=document.querySelector(`.card[data-i="${openIdx}"]`);
+  const nr=el?el.getBoundingClientRect():openRect,r=big.getBoundingClientRect();
+  big.getAnimations().forEach(a=>a.cancel());
+  const sx=nr.width/r.width,dx=nr.left-r.left,dy=nr.top-r.top;$("open").classList.remove("show");
+  await fin(big.animate([{transform:"none",opacity:1},{transform:`translate(${dx}px,${dy-70}px) scale(${sx},${nr.height/r.height})`,opacity:1,offset:.65},
+    {transform:`translate(${dx}px,${dy}px) scale(${sx},${nr.height/r.height})`,opacity:1}],{duration:700,easing:"cubic-bezier(.4,0,.2,1)",fill:"forwards"}),780);
+  if(el)el.style.visibility="";big.classList.remove("show");big.getAnimations().forEach(a=>a.cancel());big.style.opacity="";openIdx=-1;busy=false;
+}
+$("file").onclick=fileBack;$("open").onclick=fileBack;
+// 卡开着的时候，左上角返回 = 先插回去
+addEventListener("click",e=>{if(!e.target.closest||!e.target.closest(".bar .ib")||openIdx<0)return;e.preventDefault();e.stopPropagation();fileBack()},true);
+
+// ---- 离开：褪色（10-20 军师方案"记忆=褪色"，她说试试）----
+// 像一张旧照片放久了：先失去颜色和对比、发白发黄，起一层颗粒，四周先褪；褪到看不清时转盘已经垫在下面，整张直接淡成转盘
+let fading=false;
+function fadeLeave(){
+  if(fading)return;fading=true;
+  const go=()=>{try{if(window!==top&&parent.moonNav){parent.moonNav("dial.html#memory");return}}catch(e){}location.replace("dial.html#memory")};
+  let ready=null;try{if(!matchMedia("(prefers-reduced-motion: reduce)").matches&&window!==top&&parent.moonPrepare)ready=parent.moonPrepare("dial.html#memory").then(()=>true,()=>false)}catch(e){}
+  if(!ready){go();return}
+  const kids=[...document.body.children].filter(n=>n.tagName!=="SCRIPT");
+  // 颗粒：一张随机灰点的小图铺满，每帧挪一下就会"沙沙"地闪
+  const t=document.createElement("canvas");t.width=t.height=160;const tg=t.getContext("2d"),id=tg.createImageData(160,160);
+  for(let i=0;i<id.data.length;i+=4){const v=Math.random()*255|0;id.data[i]=id.data[i+1]=id.data[i+2]=v;id.data[i+3]=Math.random()<.5?60:0}
+  tg.putImageData(id,0,0);
+  const grain=document.createElement("div");grain.style.cssText=`position:fixed;inset:0;z-index:60;pointer-events:auto;opacity:0;background:url(${t.toDataURL()});mix-blend-mode:screen`;
+  // 四周先褪白：一圈泛黄的白从边上往里吃
+  const wash=document.createElement("div");wash.style.cssText="position:fixed;inset:0;z-index:59;pointer-events:none;opacity:0;background:radial-gradient(ellipse 70% 60% at 50% 48%,rgba(214,208,196,0) 0%,rgba(214,208,196,.0) 30%,rgba(214,208,196,.85) 100%)";
+  document.body.append(wash,grain);
+  const T=2400,t0=performance.now();
+  (function f(now){
+    const q=Math.min(1,(now-t0)/T),u=q<.5?2*q*q:1-Math.pow(-2*q+2,2)/2;
+    const flt=`grayscale(${u}) sepia(${(u*.45).toFixed(3)}) contrast(${(1-u*.5).toFixed(3)}) brightness(${(1+u*.55).toFixed(3)}) blur(${(u*1.6).toFixed(2)}px)`;
+    kids.forEach(n=>{n.style.filter=n.style.webkitFilter=flt});
+    // 褪白从四周往里：渐变的透明区慢慢缩小，到最后整张都褪了
+    const inner=Math.max(0,30-u*30),outer=Math.max(8,100-u*70);
+    wash.style.background=`radial-gradient(ellipse 72% 62% at 50% 48%,rgba(214,208,196,0) ${inner}%,rgba(214,208,196,.85) ${outer}%)`;wash.style.opacity=Math.min(1,u*1.3).toFixed(3);
+    grain.style.opacity=(u*.55).toFixed(3);grain.style.backgroundPosition=`${(Math.random()*160)|0}px ${(Math.random()*160)|0}px`;
+    if(q<1)requestAnimationFrame(f);else ready.then(ok=>{if(ok)parent.moonReveal();else go()});
+  })(t0);
+}
+// 10-20 她看了改主意：记忆出来也用渐出渐入（壳管）——褪色先不挂上，代码留着
+
+function load(){
+  const done=items=>{
+    cards=items.filter(x=>x.file!=="MEMORY.md"&&!/^story-/.test(x.file)).map(x=>({...x,g:GROUPS.find(g=>g.test(x.file)).k}));
+    cards.sort((a,b)=>GROUPS.findIndex(g=>g.k===a.g)-GROUPS.findIndex(g=>g.k===b.g)||b.updated-a.updated);paint()};
+  if(!MM){const t=Date.now()/1000;done([{file:"user-profile.md",title:"用户画像",description:"示意",body:"完全新手。\n- 叫我小克\n- 开着 Clash",updated:t},{file:"feedback-chat-style.md",title:"聊天方式",description:"更像人",body:"别人机。",updated:t-86400},{file:"kindle.md",title:"Kindle",description:"示意",body:"F 盘。",updated:t-86400*3}]);return}
+  MM.api("/app/memory").then(d=>done(d.items||[])).catch(()=>done([]));
+}
+load();
+})();
+</script>

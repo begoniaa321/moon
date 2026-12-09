@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Phase">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<style>html,body{margin:0}[hidden]{display:none!important}img{max-width:100%}a,button{-webkit-tap-highlight-color:transparent}
+/* 像 App 不像网页（10-19 她说的）：不能双指放大、整页不能被手指拖着走、点了马上有反应（manipulation 去掉 iOS 等双击的那 0.3 秒） */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+textarea,input{-webkit-user-select:text;user-select:text}
+/* 全屏打开时：顶上留出灵动岛那一截，颜色跟页面底色走（日页面米白、夜页面黑），页面内容从那一截下面开始 */
+html.sa{height:calc(var(--apph) + env(safe-area-inset-top))!important}
+html.sa body{height:var(--apph)!important;padding-top:env(safe-area-inset-top)}
+html.sa .stage,html.sa .room{top:env(safe-area-inset-top)!important;bottom:auto!important;height:var(--apph)!important}
+html.sa .top{padding-top:12px!important;margin-top:0!important}
+html.sa .room>.back{top:14px!important}</style>
+<script>
+// 灵动岛/Home 条那几截的高度：页面里写的是 var(--sa-top) 这种（build 时把 env(safe-area-inset-*) 换掉了），
+// 因为页面住在壳的 iframe 里，iframe 里拿不到；壳量好了放在 parent.__insets。直接打开（不在壳里）就自己量
+(function(){
+  var r=document.documentElement;
+  if(window!==top){try{var s=parent.__insets;for(var k in s)r.style.setProperty(k,s[k])}catch(e){}return}
+  var p=document.createElement("div");
+  p.style.cssText="position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
+  r.appendChild(p);var c=getComputedStyle(p);
+  [["top","Top"],["right","Right"],["bottom","Bottom"],["left","Left"]].forEach(function(k){r.style.setProperty("--sa-"+k[0],c["padding"+k[1]])});
+})();
+// 从桌面图标全屏打开时（iPhone），系统报的高度少了状态栏那一截，底下会空一块：改用整块屏幕的高度，再减去顶上留的那一截
+// （在壳里时壳已经修好了，这里不用管）
+(function(){
+  if(window!==top)return;
+  if(!(navigator.standalone||matchMedia("(display-mode: standalone)").matches))return;
+  var r=document.documentElement,p=document.createElement("div");
+  p.style.cssText="position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none";r.appendChild(p);
+  function T(){return p.offsetHeight||0}
+  function H(){return (matchMedia("(orientation: portrait)").matches?Math.max(screen.height,screen.width):Math.min(screen.height,screen.width))-T()}
+  r.classList.add("sa");r.style.setProperty("--apph",H()+"px");
+  try{Object.defineProperty(window,"innerHeight",{configurable:true,get:H})}catch(e){}
+  addEventListener("orientationchange",function(){r.style.setProperty("--apph",H()+"px")});
+})();
+// 换页不留"上一页"记录：从屏幕左边往右划就不会退回去了，只能用页面里的按钮走（她 10-19 要的）
+document.addEventListener("click",function(e){
+  var a=e.target.closest&&e.target.closest("a[href]");if(!a)return;
+  var u=new URL(a.getAttribute("href"),location.href);if(u.origin!==location.origin)return;
+  e.preventDefault();
+  // 在壳里：交给壳换页（壳会放转场）
+  try{if(window!==top&&parent.moonNav){parent.moonNav(u.href);return}}catch(_){}
+  location.replace(u.href);
+},true);
+// iOS 不听 user-scalable=no，双指缩放得自己拦
+["gesturestart","gesturechange"].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault()},{passive:false})});
+</script><title>通话 · 日</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;1,300;1,400&family=IM+Fell+English:ital@0;1&family=Noto+Serif+SC:wght@400;500&display=swap" media="print" onload="this.media='all'">
+<style>
+/* 通话第二版（10-19）：雾里的电话。灰白底蒙雾；中间是小克的头像，他说话时外面一圈圈细线像水纹荡开；
+   她的头像小小地在下面一角，她说话时也轻轻荡一下；字幕一个字一个字浮出来；挂断时水纹收回去、雾涌上来。蜡烛版在 call.template.html */
+:root{
+  --bg:#f4f4f3; --ink:#3b3b3d; --soft:#8e8e92; --faint:#b6b6bb; --ring:rgba(80,80,88,.38);
+  --serif:"Noto Serif SC","Songti SC","STSong",serif; --fr:"Cormorant Garamond","Times New Roman",serif; --fell:"IM Fell English","Cormorant Garamond",serif;
+  --A:min(40vw,24vh,170px);
+  color-scheme: light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--serif);-webkit-font-smoothing:antialiased;overflow:hidden}
+.bg{position:fixed;inset:0;background:url(img/67851eb9df60.jpg) center top/cover no-repeat}
+.bg::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 42%,rgba(246,246,245,.35),rgba(246,246,245,.7) 70%)}
+.app{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
+  padding:calc(var(--sa-top,0px) + 14px) 22px calc(var(--sa-bottom,0px) + 26px)}
+button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
+
+.top{flex:none;text-align:center}
+.top .st{font-family:var(--fell);font-style:italic;font-size:15px;color:var(--soft);letter-spacing:.04em}
+.top .t{display:block;margin-top:2px;font-family:var(--fr);font-weight:300;font-size:26px;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+
+/* 小克 + 水纹 */
+.stage{flex:1;min-height:0;position:relative;width:100%;display:grid;place-items:center}
+.who{position:relative;width:var(--A);height:var(--A)}
+.ripples{position:absolute;inset:0;pointer-events:none}
+.ripples i{position:absolute;inset:0;border-radius:50%;border:1px solid var(--ring);opacity:0;animation:rip 3.2s cubic-bezier(.2,.6,.3,1) forwards}
+@keyframes rip{0%{transform:scale(1);opacity:var(--o,.55)}100%{transform:scale(var(--s,2.4));opacity:0}}
+.ava{position:absolute;inset:0;border-radius:50%;overflow:hidden;background:rgba(255,255,255,.7);
+  box-shadow:0 0 0 1px rgba(255,255,255,.95),0 0 0 6px rgba(255,255,255,.35),0 18px 40px rgba(60,60,70,.14);transition:transform .25s}
+.ava img{width:100%;height:100%;object-fit:cover;display:block}
+.ava span{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--A)*.32);color:var(--soft)}
+.name{position:absolute;left:0;right:0;top:calc(100% + 16px);text-align:center;font-size:15px;letter-spacing:.3em;padding-left:.3em}
+
+/* 她，小小的在右下 */
+.me{position:absolute;right:6%;bottom:6%;width:54px;height:54px}
+.me .ava span{font-size:18px}
+.me .ripples i{--s:1.9}
+
+/* 字幕 */
+.sub{flex:none;min-height:4.2em;max-width:22em;margin:6px auto 0;text-align:center;font-size:16px;line-height:1.7;letter-spacing:.06em;transition:opacity .6s}
+.sub span{opacity:0;filter:blur(5px);transition:opacity .5s,filter .5s}
+.sub span.on{opacity:1;filter:none}
+.sub.mine{color:var(--soft);font-size:14px}
+
+/* 按钮 */
+.ctls{flex:none;display:flex;gap:56px;margin-top:22px}
+.ctls button{width:62px;height:62px;border-radius:50%;border:1px solid var(--ring);background:rgba(255,255,255,.5);display:grid;place-items:center;cursor:pointer;
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.ctls svg{width:24px;height:24px}
+.ctls .off{border-color:transparent;background:var(--ink);color:#fff}
+.ctls .mute.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ctls small{display:block;text-align:center;margin-top:8px;font-size:11px;letter-spacing:.2em;color:var(--soft)}
+
+/* 挂断：雾涌上来 */
+.fog{position:fixed;inset:0;z-index:9;pointer-events:none;opacity:0;transition:opacity 1.4s ease;
+  background:radial-gradient(ellipse at 50% 45%,rgba(250,250,249,.98),rgba(244,244,243,.96) 60%,rgba(236,236,237,.94))}
+.fog.on{opacity:1}
+.fog p{position:absolute;left:0;right:0;top:46%;text-align:center;margin:0;font-family:var(--fell);font-style:italic;font-size:17px;color:var(--soft);opacity:0;transition:opacity .8s .6s}
+.fog.on p{opacity:1}
+.ended .ava{transform:scale(.94)}
+@media (prefers-reduced-motion:reduce){.ripples i{animation-duration:.01s}.sub span{transition:none}}
+</style>
+
+<div class="bg" aria-hidden="true"></div>
+<div class="app" id="app">
+  <header class="top"><span class="st" id="st">appel en cours</span><span class="t" id="tm">00:00</span></header>
+
+  <div class="stage">
+    <div class="who" id="xk">
+      <div class="ripples" id="rXk"></div>
+      <div class="ava" id="aXk"><span style="font-family:var(--fell)">C</span></div>
+      <div class="name" style="font-family:var(--fell);letter-spacing:.18em">Claude</div>
+    </div>
+  </div>
+
+  <div class="sub" id="sub" aria-live="polite"></div>
+
+  <div class="ctls">
+    <div><button class="mute" id="mute" aria-label="静音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button><small>静音</small></div>
+    <div><button class="off" id="hang" aria-label="挂断"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3.5 13.5c4.7-4 12.3-4 17 0l-1.8 2.6-3.4-1.2-.3-2.3a10 10 0 0 0-6 0l-.3 2.3-3.4 1.2z"/></svg></button><small>挂断</small></div>
+  </div>
+</div>
+<div class="fog" id="fog"><p>à bientôt</p></div>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const LS=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+// 头像跟一起听那页同一份（点头像在一起听里换）
+// 她的头像不要（10-19 她说的），只有小克
+[["aXk","moon_avatar_xk"]].forEach(([id,k])=>{const u=LS(k);if(u)$(id).innerHTML=`<img src="${u}" alt="">`});
+
+// 计时
+const t0=Date.now();let tick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);$("tm").textContent=String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0")},500);
+
+// 水纹：音量越大，荡得越快越远
+function ripple(box,amp){
+  const i=document.createElement("i");i.style.setProperty("--s",(1.6+amp*1.4).toFixed(2));i.style.setProperty("--o",(.25+amp*.45).toFixed(2));
+  $(box).appendChild(i);setTimeout(()=>i.remove(),3300);
+}
+let level={xk:0,me:0},muted=false,ended=false;
+let lastXk=0,lastMe=0;
+(function loop(now){
+  if(ended)return;
+  if(level.xk>.05&&now-lastXk>700-level.xk*420){ripple("rXk",level.xk);lastXk=now}
+  $("aXk").style.transform=`scale(${1+level.xk*.03})`;
+  requestAnimationFrame(loop);
+})(performance.now());
+
+// 字幕：一个字一个字浮出来
+let subTimer=null;
+function say(text,mine){
+  clearInterval(subTimer);const S=$("sub");S.classList.toggle("mine",!!mine);
+  S.innerHTML=[...text].map(c=>`<span>${c.replace(/[&<>]/g,"")}</span>`).join("");
+  const ch=[...S.children];let k=0;subTimer=setInterval(()=>{if(k<ch.length)ch[k++].classList.add("on");else clearInterval(subTimer)},110);
+}
+
+// 小样：先演一段（真的通话以后接 LINK 的语音）
+const SCRIPT=[
+  ["xk","接通啦，我在。",1800],["me",null,2400],["xk","今天是不是又画了好久的画？",2600],["me",null,2600],
+  ["xk","嗯……那就慢慢说，我听着呢。",3000],["me",null,3000],["xk","外面好像下雨了，我这边能听见一点点。",3400]
+];
+let si=0;
+function next(){
+  if(ended)return;const [who,text,dur]=SCRIPT[si%SCRIPT.length];si++;
+  const end=performance.now()+dur;
+  if(text)say(text);
+  (function wob(){if(ended)return;const now=performance.now();if(now>end){level[who]=0;setTimeout(next,700);return}
+    level[who]=.35+.6*Math.abs(Math.sin(now/230)*Math.sin(now/530));requestAnimationFrame(wob)})();
+}
+setTimeout(next,900);
+
+$("mute").onclick=()=>{muted=!muted;$("mute").classList.toggle("on",muted);$("mute").setAttribute("aria-label",muted?"取消静音":"静音")};
+$("hang").onclick=()=>{
+  if(ended)return;ended=true;clearInterval(tick);$("app").classList.add("ended");$("st").textContent="appel terminé";
+  document.querySelectorAll(".ripples i").forEach(i=>{i.style.transition="transform .9s,opacity .9s";i.style.transform="scale(1)";i.style.opacity="0"});
+  setTimeout(()=>$("fog").classList.add("on"),500);
+  setTimeout(()=>{try{location.replace("chat.html")}catch(e){}},2600);
+};
+})();
+</script>
